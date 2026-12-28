@@ -256,8 +256,26 @@
     s_r_init: asymmetric
     amp_dtype: bf16
 
-# Long-range Sequences: MinMax-S under bf16 AMP with the recurrence in fp16,
-# as run; paired with trainer_minmax_longseq.
+# Long-range Sequences: MinMax-S under bf16 AMP with the recurrence in fp32,
+# the reported setting; paired with trainer_minmax_longseq. Same architecture
+# and parameters as the fp16-recurrence variant below.
+'minmax_s__l_{L:int}__amp_bf16__rec_fp32':
+  class: MinMaxRNC_LM
+  pretty_name: MinMax-S (bf16 AMP, fp32 recurrence)
+  args:
+    n_layers: '{L}'
+    d_model: 90
+    scalar_neurons: 40
+    output_gate: false
+    conv_type: basic
+    s_r_init: asymmetric
+    amp_dtype: bf16
+    recurrence_dtype: fp32
+
+# MinMax-S under bf16 AMP with the recurrence in fp16. On the long-range
+# Sequences it does not learn: the loss is a mean over more than 10^6 steps per
+# batch, and the gradients that reach the recurrence underflow in fp16
+# (docs/known-issues.md). Kept for reference; not used by any experiment.
 'minmax_s__l_{L:int}__amp_bf16__rec_fp16':
   class: MinMaxRNC_LM
   pretty_name: MinMax-S (bf16 AMP, fp16 recurrence)

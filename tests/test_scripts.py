@@ -92,7 +92,7 @@ class TestMajorityBaseline:
 
 
 # ---------------------------------------------------------------------------
-# Event gap / retention span statistics
+# Range / retention statistics
 # ---------------------------------------------------------------------------
 
 class TestGapStats:
@@ -111,8 +111,8 @@ class TestGapStats:
     def test_sequences_2_training_statistics(self):
         s = self.gs.stats('sequences_train_(1)', 300, np.random.default_rng(0))
         assert s['matched_fraction'] == 1.0
-        assert 2.0 < s['event_gap']['mean'] < 8.0          # the paper: 4.0
-        assert 250 < s['retention_span']['mean'] < 480      # the paper: 367
+        assert 2.0 < s['range']['mean'] < 8.0              # the paper: 4.0
+        assert 250 < s['retention']['mean'] < 480           # the paper: 367
 
     def test_simulation_matches_the_generator_on_dense_data(self):
         # With dense set tokens, the fraction of steps after the first match
@@ -142,7 +142,9 @@ class TestGradientProbe:
         self.gp.bootstrap()
         vocab = self.gp.build_vocab()
         x, A, B = self.gp.probe_tokens(vocab, 64, 10, filler_seed=0)
-        assert x.shape == (1, 64) and (A, B) == (53, 63)
+        assert x.shape == (1, 64) and (A, B) == (52, 62)   # readout at 63, one step after B
+        x, A, B = self.gp.probe_tokens(vocab, 64, 10, filler_seed=0, readout_offset=0)
+        assert (A, B) == (53, 63)
         assert vocab.id_to_token[int(x[0, A])].startswith('Set_0_0_')
         assert vocab.id_to_token[int(x[0, B])].startswith('Set_0_1_')
         others = set(vocab.token_to_id[t] for t in vocab.other_tokens)
@@ -153,7 +155,7 @@ class TestGradientProbe:
         train = self.gp.instantiate(self.gp.MODEL, 'train')
         fp32 = self.gp.instantiate(self.gp.MODEL, 'fp32')
         assert train._backbone_cfg.amp_dtype == 'bf16'
-        assert train._backbone_cfg.recurrence_dtype == 'fp16'
+        assert train._backbone_cfg.recurrence_dtype == 'fp32'
         assert fp32._backbone_cfg.amp_dtype is None
         assert fp32._backbone_cfg.recurrence_dtype == 'fp32'
         fp32.load_state_dict(train.state_dict(), strict=True)
@@ -168,6 +170,7 @@ class TestGradientProbe:
         assert len(rows) == 16
         assert {r['gap'] for r in rows} == {'1', '10', '100', 'none'}
         assert all(float(r['g_B']) > 0 for r in rows)
+        assert {(r['B'], r['readout']) for r in rows} == {('254', '255')}
         with open(out / 'state_jacobian.csv') as f:
             assert len(list(csv.DictReader(f))) > 0
         env = json.loads((out / 'probe_env.json').read_text())
@@ -203,6 +206,7 @@ class TestTinyMode:
         assert t['args'] == {'train_batch_size': 4, 'max_unroll_steps': 16,
                              'grad_accum_steps': 2, 'compile_model': True}
         assert tiny.shrink('evaluators', {'args': {'chunk_size': 1024}})['args']['chunk_size'] == 64
+        assert tiny.shrink('trainers', {'args': {'n_seeds': 5}})['args']['n_seeds'] == 1
 
     def test_other_scopes_and_the_source_are_unchanged(self):
         entry = {'args': {'d_model': 90}}

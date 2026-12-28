@@ -261,8 +261,9 @@
         trainer: trainer_groups
 
 # Long-range Sequences(2) (tab:longrange_results): training and validation
-# length 131,072. Early stopping with patience 3, at most 5 seeds, 12-hour
-# time limits, evaluation batches of at most 256 sequences.
+# length 131,072. Early stopping with patience 3, exactly 5 seeds (the
+# trainer's n_seeds), 24-hour time limits, evaluation batches of at most 256
+# sequences.
 'longrange_sequences_{N:int}':
   class: Experiment
   args:
@@ -274,10 +275,10 @@
     protocol:
       ci_max_n: 5
       stopper__patience: 3
-      max_train_runtime: 43200
-      max_train_runtime__per_params: 43200
-      max_train_runtime__per_seed: 43200
+      max_train_runtime: 86400
+      max_train_runtime__per_params: 86400
+      max_train_runtime__per_seed: 86400
       eval_max_batch_size: 256
     models_trainers:
-      - model: minmax_s__l_({N}+1)__amp_bf16__rec_fp16
+      - model: minmax_s__l_({N}+1)__amp_bf16__rec_fp32
         trainer: trainer_minmax_longseq

@@ -83,7 +83,13 @@ class Trainer:
         save_checkpoint_epochs: Optional[List[int]] = None,
         # Weights returned for each seed: 'best_epoch' or 'last_epoch'. None:
         # meta.config.yaml's best_model key decides.
-        best_model:       Optional[str] = None
+        best_model:       Optional[str] = None,
+        # Train exactly this many seeds per combination of training
+        # parameters, without the early stop on the confidence interval (the
+        # time limit still applies), so that every seed counts, e.g. towards
+        # the fraction of seeds that learn a task. None: the confidence-interval
+        # protocol (between ci_min_n and ci_max_n seeds).
+        n_seeds:          Optional[int] = None
     ):
 
         self.ci            = ConfidenceIntervals()
@@ -133,6 +139,9 @@ class Trainer:
         self.max_unroll_steps       = max_unroll_steps
         self.compile_model          = compile_model
         self.save_checkpoint_epochs = sorted(set(save_checkpoint_epochs or []))
+        if n_seeds is not None and (not isinstance(n_seeds, int) or n_seeds < 1):
+            raise ValueError(f"n_seeds must be a positive integer or None, got {n_seeds!r}")
+        self.n_seeds                = n_seeds
 
         if type(scheduler) == list:
             self.scheduler = scheduler
@@ -150,7 +159,7 @@ class Trainer:
 
         timer = Timer(max_time = self.max_time)
 
-        n_ci_tests  = self.ci_max_n
+        n_ci_tests  = self.n_seeds if self.n_seeds is not None else self.ci_max_n
         n_ci_tests *= len(self.lr)
         n_ci_tests *= len(self.train_batch_size)
         n_ci_tests *= len(self.optimizer)
@@ -269,7 +278,7 @@ class Trainer:
         val_loss__history = []
 
 
-        for seed in Seeds(self.ci_max_n):
+        for seed in Seeds(self.n_seeds if self.n_seeds is not None else self.ci_max_n):
             print(
                 f"\n\n# Training with",
                 f"lr={lr}, batch_size={train_batch_size}, optimizer={optimizer},",
@@ -325,13 +334,15 @@ class Trainer:
                     f"  CI val_acc:  [{format_accuracy(val_acc__low)},",
                     f"{format_accuracy(val_acc__high)}]"
                 )
-                if val_loss__best <= val_loss__low:
+                if self.n_seeds is not None:
+                    pass  # fixed number of seeds: no early stop on the confidence interval
+                elif val_loss__best <= val_loss__low:
                     print(
                         f"No more seeds will be tried since no better model will be found",
                         f"with confidence {self.ci_confidence}"
                     )
                     break
-                if self._give_up(val_acc__high):
+                elif self._give_up(val_acc__high):
                     print(
                         f"No more seeds will be tried since the upper bound of the val_acc CI",
                         f"({format_accuracy(val_acc__high)}) is below",

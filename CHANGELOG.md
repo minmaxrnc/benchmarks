@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+The long-range Sequences experiment now matches the run reported in the paper.
+
+### Changed
+
+- **`longrange_sequences_(N)`** trains `minmax_s__l_(N+1)__amp_bf16__rec_fp32`: bf16 AMP with the
+  MinMax recurrence in fp32, instead of fp16. With the fp16 recurrence MinMax does not learn the task,
+  because the gradients that reach the recurrence underflow (`docs/known-issues.md`). The protocol
+  trains exactly 5 seeds, with 24-hour time limits (were: at most 5 seeds and 12 hours).
+- **`trainer_minmax_longseq`**: 4 micro-batches instead of 2 (2 run out of memory on a 40 GB A100,
+  and the retry re-draws the initial weights), and `n_seeds: 5`.
+- **`scripts/gradient_probe.py`** probes the fp32-recurrence model, and reads the prediction one step
+  after the completing token, at the last step (trained MinMax switches its output one step after
+  it). `probe_ratio.csv` has a new `readout` column.
+- **`scripts/sequences_gap_stats.py`** calls the statistics *range* and *retention*, as the paper does
+  (JSON keys `range` and `retention`, were `event_gap` and `retention_span`).
+
+### Added
+
+- **Model** `minmax_s__l_{L}__amp_bf16__rec_fp32`. `minmax_s__l_{L}__amp_bf16__rec_fp16` stays
+  defined, for reference.
+- **Trainer argument `n_seeds`**: train exactly this many seeds, without the early stop on the
+  confidence interval. Tiny mode (`--tiny`) trains one seed.
+
 ## 0.2.0 (2026-11-25)
 
 Configurations and tools to reproduce the MinMax experiments of the paper with the `minmaxrnc`

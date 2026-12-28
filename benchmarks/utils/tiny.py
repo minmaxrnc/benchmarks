@@ -17,7 +17,8 @@ precision, chunked training, protocol overrides) as configured:
   * datasets: a few sequences of a few dozen steps (evaluation: 256 steps);
   * experiments: 2 epochs, one seed, no DataLoader workers, short time limits;
   * trainers: batches of at most 4 sequences, training chunks of at most 16
-    steps when max_unroll_steps is set (so that chunked training still runs);
+    steps when max_unroll_steps is set (so that chunked training still runs),
+    and one seed when n_seeds is set;
   * evaluators: chunks of 64 steps.
 
 The numbers it produces are meaningless; it only checks that the pipeline
@@ -78,6 +79,8 @@ def shrink(scope, entry):
                                                    lambda b: min(b, TINY_BATCH_SIZE))
         if args.get('max_unroll_steps') is not None:
             args['max_unroll_steps'] = min(args['max_unroll_steps'], TINY_UNROLL_STEPS)
+        if args.get('n_seeds') is not None:
+            args['n_seeds'] = TINY_PROTOCOL['ci_max_n']   # the seeds tiny mode generates
     elif scope == 'evaluators' and 'chunk_size' in args:
         args['chunk_size'] = min(args['chunk_size'], TINY_CHUNK_SIZE)
     return entry
