@@ -734,3 +734,19 @@ class TestSeedSkipRule:
         with config.overrides(protocol):
             _make_trainer(tmp_path, epochs=1).fit()
         assert len(glob.glob(str(tmp_path / 'train_log__*__seed_*.csv'))) == expected_seeds
+
+    @pytest.mark.parametrize('n_seeds', [3, 5])
+    def test_fixed_seed_count(self, tmp_path, fake_registry, n_seeds):
+        # Same scores as above: the seed-skip rule would stop at 2 seeds, and
+        # ci_max_n would stop at 4; n_seeds trains exactly n_seeds seeds.
+        _scripted_validation(fake_registry, [(1.0 + i, 0.1 + 0.01 * i) for i in range(10)])
+        protocol = {'ci_min_n': 2, 'ci_max_n': 4, 'stopper__enabled': False,
+                    'val_acc_giveup_threshold': 0.5}
+        with config.overrides(protocol):
+            _make_trainer(tmp_path, epochs=1, n_seeds=n_seeds).fit()
+        assert len(glob.glob(str(tmp_path / 'train_log__*__seed_*.csv'))) == n_seeds
+
+    @pytest.mark.parametrize('n_seeds', [0, -1, 2.0])
+    def test_invalid_n_seeds(self, tmp_path, n_seeds):
+        with pytest.raises(ValueError, match='n_seeds'):
+            _make_trainer(tmp_path, n_seeds=n_seeds)

@@ -7,7 +7,7 @@
 # the Free Software Foundation, either version 3 of the License, or
 # at your option any later version.
 
-"""Event gap, retention span and range dependency of Sequences datasets
+"""Range, retention and range dependency of Sequences datasets
 (Monte Carlo; Appendix tab:longrange_stats).
 
 Simulates the token distribution of the generator
@@ -22,14 +22,15 @@ counts as matched once n_distinct_seqs of its events have arrived in order
 seeds are not used: the statistics are those of the same distribution.
 
 For each match (sequence s completed at step B):
-  event gap      = B - A, with A the step of the latest first event of s
-                   before B (the "first event" tracked by the generator,
-                   which updates it when a first event re-occurs);
-  retention span = T - 1 - B, the steps after the match up to the end of the
-                   input sequence.
-Range dependency: as computed by the generator (max over steps and sequences
-of the steps since the tracked first event, or since the last relevant token
-/ the start if no match is in progress; it keeps growing after a match).
+  range     = B - A, with A the step of the latest first event of s before B
+              (the "first event" tracked by the generator, which updates it
+              when a first event re-occurs);
+  retention = T - 1 - B, the steps after the match up to the end of the input
+              sequence.
+Range dependency (a different statistic, reported as the generator computes
+it): max over steps and sequences of the steps since the tracked first event,
+or since the last relevant token / the start if no match is in progress; it
+keeps growing after a match.
 
 Usage (from the repository root):
     python scripts/sequences_gap_stats.py [--n-sequences 20000] [--out stats.json]
@@ -78,8 +79,8 @@ def dataset_params(name):
 
 def simulate(p_set, T_min, T_max, n_distinct_seqs, n_ordered_seq, multiplicity, n, rng):
     """Monte Carlo over n input sequences. T is drawn in [T_min, T_max) as by
-    the generator (T_min if they are equal). Returns (event gaps, retention
-    spans, range dependencies, fraction of sequences with a match)."""
+    the generator (T_min if they are equal). Returns (ranges, retentions,
+    range dependencies, fraction of sequences with a match)."""
     n_set = n_distinct_seqs * n_ordered_seq * multiplicity
     gaps, rets, rdeps, matched = [], [], [], 0
     for _ in range(n):
@@ -131,13 +132,13 @@ def stats(name, n_sequences, rng, n_long=None):
     if params['T_min'] >= 200000:
         n = n_long if n_long is not None else max(n_sequences // 4, 1000)
     g, r, rd, m = simulate(n=n, rng=rng, **params)
-    gap = _summary(g)
+    rng_ = _summary(g)
     if len(g):
-        gap |= {'min': int(g.min()), 'max': int(g.max()),
-                'frac_below_1000': float((g < 1000).mean()), 'frac_below_100': float((g < 100).mean())}
+        rng_ |= {'min': int(g.min()), 'max': int(g.max()),
+                 'frac_below_1000': float((g < 1000).mean()), 'frac_below_100': float((g < 100).mean())}
     return {
         'n_sequences': n, **params, 'matched_fraction': m, 'n_matches': int(len(g)),
-        'event_gap': gap, 'retention_span': _summary(r),
+        'range': rng_, 'retention': _summary(r),
         'range_dependency_mean': float(rd.mean()),
     }
 

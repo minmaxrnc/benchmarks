@@ -261,7 +261,7 @@ Trainers are defined in `meta/meta.trainers.yaml`. The built-in ones are:
 | `trainer_minmax_compiled_amp` | Adam | Step | 1e-3 | 64 | paper, throughput: compiled (pair with the `__amp_bf16` models) |
 | `trainer_groups` | Adam | Cosine | 1e-3 | 64 | paper, word problems |
 | `trainer_groups_bs8` | Adam | Cosine | 1e-3 | 8 | paper, word problems |
-| `trainer_minmax_longseq` | Adam | Step | 1e-3 | 64 | paper, long-range: compiled, `grad_accum_steps` 2, `max_unroll_steps` 65536 |
+| `trainer_minmax_longseq` | Adam | Step | 1e-3 | 64 | paper, long-range: compiled, `grad_accum_steps` 4, `max_unroll_steps` 65536, `n_seeds` 5 (pair with `minmax_s__l_{L}__amp_bf16__rec_fp32`) |
 
 Adam has weight decay 1e-4 (`meta/meta.optimizers.yaml`); Step halves the learning rate every 5 epochs; Cosine anneals it to 0 over the epochs.
 
@@ -276,6 +276,7 @@ You can add your own trainer entry in `meta/meta.trainers.yaml` using the same s
 | `compile_model` | `null` | `torch.compile` the model in training and in the evaluations of this trainer's models. `null`: `compile_model` in `meta/meta.config.yaml` |
 | `save_checkpoint_epochs` | `null` | Epochs after which to save the weights (0: before training) |
 | `best_model` | `null` | Weights kept for each seed: `best_epoch` (the epoch with the best validation accuracy, then loss) or `last_epoch` (the weights at the end of training, which is what runs before v0.2.0 saved). `null`: `best_model` in `meta/meta.config.yaml` |
+| `n_seeds` | `null` | Train exactly this many seeds, without the early stop on the confidence interval (the time limit still applies). `null`: the confidence-interval protocol (`ci_min_n` to `ci_max_n` seeds) |
 
 On an out-of-memory error, training restarts the seed with twice the `grad_accum_steps`, and once micro-batches have a single
 sequence, with half the chunk size. Checkpoints are always saved from the uncompiled module; the evaluator also accepts checkpoints

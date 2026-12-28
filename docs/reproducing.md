@@ -138,23 +138,24 @@ families. Throughput depends on the GPU; the paper's numbers are from a single A
 - `longrange_sequences_(1)`: Sequences(2) with training and validation sequences of length 131,072
   and p_set = 2⁻¹⁶ (`sequences_grad_{train,val}_(1)`); evaluation on `sequences_grad_evaluation_(1)`,
   which has the parameters of `sequences_evaluation_(1)`.
-- Model `minmax_s__l_(2)__amp_bf16__rec_fp16` (MinMax-S, two layers, bf16 AMP, recurrence in fp16;
-  122,582 trainable parameters).
-- Trainer `trainer_minmax_longseq`: the `trainer_minmax` recipe, compiled, with 2 micro-batches of 32
+- Model `minmax_s__l_(2)__amp_bf16__rec_fp32` (MinMax-S, two layers, bf16 AMP, recurrence in fp32;
+  122,582 trainable parameters). The recurrence must not be in fp16: see `docs/known-issues.md`.
+- Trainer `trainer_minmax_longseq`: the `trainer_minmax` recipe, compiled, with 4 micro-batches of 16
   sequences and a forward pass in chunks of 65,536 steps under gradient checkpointing; neither
-  changes the gradients. It also saves the weights before training and after epochs 1 and 2, for the
-  gradient probe.
-- Protocol: at most 5 seeds, patience 3, 12-hour limits (43,200 s), evaluation batches of at most
-  256 sequences.
+  changes the gradients. It trains exactly 5 seeds (`n_seeds: 5`, no early stop on the confidence
+  interval). It also saves the weights before training and after epochs 1 and 2, for the gradient
+  probe.
+- Protocol: 5 seeds, patience 3, 24-hour limits (86,400 s), evaluation batches of at most 256
+  sequences.
 
 Tools:
 
 ```bash
 # majority-class baseline per dataset and seed, and the gain of the trained model over it
 python scripts/majority_baseline.py --gains --out outputs/longrange_baseline.json
-# event gap / retention span (tab:longrange_stats), Monte Carlo on the generator's distribution
+# range / retention (tab:longrange_stats), Monte Carlo on the generator's distribution
 python scripts/sequences_gap_stats.py --out outputs/sequences_gap_stats.json
-# gradient probe: input-to-loss sensitivity across the gap and the MinMax state Jacobian
+# gradient probe: input-to-output sensitivity across the range and the MinMax state Jacobian
 python scripts/gradient_probe.py --out outputs/gradient_probe
 python scripts/gradient_probe.py --checkpoints init --length 2048 --gaps 1 10 100 1000 \
     --init-seeds 1 --device cpu --out /tmp/probe      # CPU smoke test
@@ -191,10 +192,10 @@ paper). Dataset generation is not included.
 | `main` (eager) | about 31 h (Latching 10 h, Sequences 8 h, InductionHeads 13 h) | about 30 h (Sequences 17 h: it grows with the number of layers) | original runs with the earlier implementation |
 | `throughput` (compiled + AMP) | about 4.6 h | about 4.9 h | 17 runs |
 | `groups` | about 9 h (Word(S_3)) + about 11 h (Word(S_4), time-limited) | about 5 h (Word(S_3)); Word(S_4) not run originally | |
-| `longrange` | about 14 h (time limit reached after 3 seeds) | not run originally (at least about 1 h, estimated) | |
+| `longrange` | about 15 h (5 seeds of 2.6–3.6 h on an A100 40 GB) | not run originally (at least about 1 h, estimated) | the fp16-recurrence run of v0.2.0 took about 14 h and reached its time limit after 3 seeds |
 
 Disk: each evaluation dataset seed holds 1,000 × 1,024,000 tokens; the long-range training and
-validation datasets take about 13 GB for 5 seeds. The 12-hour long-range limit exceeds a typical
+validation datasets take about 13 GB for 5 seeds. The long-range run (about 15 h) exceeds a typical
 hosted-notebook session; runs resume from the last completed seed.
 
 ## Versions

@@ -15,21 +15,23 @@ What it measures (plain autograd)
 Probe sequences are built with the dataset's own vocabulary (Sequences with
 n_ordered_seq=2, n_distinct_seqs=2, multiplicity=2, n_other_tokens=10): random
 irrelevant ("Other_*") tokens everywhere, except a position-0 token of
-sequence s=0 at step A and a position-1 token of s at step B. At B the correct
-output switches to Completed_[0], which can only be predicted by remembering A.
+sequence s=0 at step A and a position-1 token of s at step B. From B on, the
+correct output is Completed_[0], which can only be predicted by remembering A.
 
-B is fixed at the last position (B = T-1; by default T = 131072, the training
-length) and A = B - gap. Fixing B keeps the evaluated position, the amount of
-history before it and its local context identical across gaps: only where the
-A token sits changes. A null probe (no A token) gives the background
-sensitivity.
+The prediction is read at the last step, T-1 (by default T = 131072, the
+training length), and B = T-1-READOUT_OFFSET is the step before it: trained
+MinMax switches its output one step after the completing token, so a readout at
+B itself would probe a step the model gets wrong. A = B - gap. Fixing B keeps
+the evaluated position, the amount of history before it and its local context
+identical across gaps: only where the A token sits changes. A null probe (no A
+token) gives the background sensitivity.
 
 For every probe, one forward and one backward per objective give
-    g_t = || d obj_B / d e_t ||_2   for every t <= B,
+    g_t = || d obj / d e_t ||_2   for every t <= T-1,
 where e_t is the input-embedding vector at step t (captured with a forward
-hook on the model's nn.Embedding, made a leaf with requires_grad) and obj_B is
-  * 'loss'  : cross-entropy at B against Completed_[0];
-  * 'margin': logit(Completed_[0]) - logit(Completed_[]) at B (it does not
+hook on the model's nn.Embedding, made a leaf with requires_grad) and obj is
+  * 'loss'  : cross-entropy at T-1 against Completed_[0];
+  * 'margin': logit(Completed_[0]) - logit(Completed_[]) at T-1 (it does not
               saturate when a trained model is already confident).
 Reported: g_A, g_B, ratio = g_A / g_B (per gap), and a log-spaced profile of
 g_t.
@@ -41,8 +43,8 @@ Hutchinson estimate) and, for same-layer blocks -- which are exactly diagonal
 with entries in {0, 1} -- the fraction of state components whose derivative
 is exactly 1.
 
-Precision: 'train' = the model as configured (bf16 AMP, fp16 recurrence:
-amp_dtype='bf16', recurrence_dtype='fp16'); 'fp32' = the same weights with
+Precision: 'train' = the model as configured (bf16 AMP, fp32 recurrence:
+amp_dtype='bf16', recurrence_dtype='fp32'); 'fp32' = the same weights with
 amp_dtype=None and recurrence_dtype='fp32'.
 
 Checkpoints: 'init' (freshly initialised models, one per --init-seeds),
@@ -73,11 +75,13 @@ from pathlib import Path
 REPO_DIR = Path(__file__).resolve().parent.parent
 
 EXPERIMENT = 'longrange_sequences_(1)'
-MODEL      = 'minmax_s__l_(2)__amp_bf16__rec_fp16'
+MODEL      = 'minmax_s__l_(2)__amp_bf16__rec_fp32'
 TRAINER    = 'trainer_minmax_longseq'
 DATASET    = 'sequences_grad_train_(1)'
 FP32_ARGS  = {'amp_dtype': None, 'recurrence_dtype': 'fp32'}
-TRAIN_DTYPE_LABEL = 'bf16-amp+fp16-recurrence'
+TRAIN_DTYPE_LABEL = 'bf16-amp+fp32-recurrence'
+# Steps between the completing token B and the readout (see the module docstring).
+READOUT_OFFSET = 1
 
 DEFAULT_GAPS = [1, 10, 100, 1000, 10000, 30000, 100000]
 TRAIN_LENGTH = 131072
@@ -116,10 +120,10 @@ def build_vocab(dataset=DATASET):
                        multiplicity=args['multiplicity'], n_other_tokens=args['n_other_tokens'])
 
 
-def probe_tokens(vocab, T, gap, filler_seed, seq_id=0):
+def probe_tokens(vocab, T, gap, filler_seed, seq_id=0, readout_offset=READOUT_OFFSET):
     """(1, T) LongTensor: random Other_* tokens, Set_<s>_0_* at A = B - gap
-    (unless gap is None: null probe), Set_<s>_1_* at B = T - 1. Returns
-    (x, A, B)."""
+    (unless gap is None: null probe), Set_<s>_1_* at B = T - 1 - readout_offset
+    (the prediction is read at T - 1). Returns (x, A, B)."""
     import numpy as np
     import torch
     other_ids = [vocab.token_to_id[t] for t in vocab.other_tokens]
@@ -129,7 +133,7 @@ def probe_tokens(vocab, T, gap, filler_seed, seq_id=0):
             if vocab.set_token_to_seq_id[t] == seq_id and vocab.set_token_to_pos_id[t] == 0][0]
     pos1 = [t for t in vocab.set_tokens
             if vocab.set_token_to_seq_id[t] == seq_id and vocab.set_token_to_pos_id[t] == 1][0]
-    B = T - 1
+    B = T - 1 - readout_offset
     A = None
     if gap is not None:
         A = B - gap
@@ -235,11 +239,11 @@ def _input_embedding(model):
     return embs[0]
 
 
-def sensitivity(model, x, B, matched_id, none_id):
+def sensitivity(model, x, B, matched_id, none_id, readout=None):
     """One forward (a single chunk: its gradients equal those of the
-    chunked, checkpointed training forward), one backward per objective.
-    Returns per-objective (T,) CPU float64 tensors of ||d obj_B / d e_t||
-    plus scalar diagnostics."""
+    chunked, checkpointed training forward), one backward per objective, on
+    the prediction at step `readout` (default B). Returns per-objective (T,)
+    CPU float64 tensors of ||d obj / d e_t|| plus scalar diagnostics."""
     import torch
     import torch.nn.functional as F
     captured = []
@@ -258,7 +262,7 @@ def sensitivity(model, x, B, matched_id, none_id):
     if len(captured) != 1:
         raise RuntimeError(f'expected one embedding call, got {len(captured)}')
     e = captured[0]
-    zB = logits[0, B].float()
+    zB = logits[0, B if readout is None else readout].float()
     target = torch.tensor([matched_id], device=zB.device)
     objectives = {
         'loss':   F.cross_entropy(zB[None], target),
@@ -362,7 +366,7 @@ class _CsvAppender:
 
 
 RATIO_FIELDS = ['checkpoint', 'ckpt_seed', 'filler_seed', 'dtype', 'objective', 'gap', 'A', 'B',
-                'g_A', 'g_B', 'ratio', 'n_exact_zero_before_B', 'loss', 'margin', 'p_target']
+                'readout', 'g_A', 'g_B', 'ratio', 'n_exact_zero_before_B', 'loss', 'margin', 'p_target']
 PROFILE_FIELDS = ['checkpoint', 'ckpt_seed', 'filler_seed', 'dtype', 'objective', 'gap', 't',
                   'offset', 'grad_norm', 'grad_norm_rel']
 STATE_FIELDS = ['checkpoint', 'ckpt_seed', 'filler_seed', 'dtype', 'gap', 'l_out', 'l_in',
@@ -409,14 +413,15 @@ def run(checkpoints=('init', 'trained', 'epochs'), init_seeds=(1, 2, 3), gaps=DE
                 base = {'checkpoint': ckpt, 'ckpt_seed': ckpt_seed, 'dtype': label}
                 for (gap, fs), (x, A, B) in probes.items():
                     x = x.to(device)
-                    norms, info = sensitivity(model, x, B, matched_id, none_id)
+                    readout = x.shape[1] - 1
+                    norms, info = sensitivity(model, x, B, matched_id, none_id, readout=readout)
                     offs = profile_offsets(B, gaps)
                     for obj, n in norms.items():
                         gB = float(n[B])
                         gA = float(n[A]) if A is not None else None
                         ratio_w.write([{**base, 'filler_seed': fs, 'objective': obj,
                                         'gap': gap if gap is not None else 'none', 'A': A, 'B': B,
-                                        'g_A': gA, 'g_B': gB,
+                                        'readout': readout, 'g_A': gA, 'g_B': gB,
                                         'ratio': (gA / gB if (gA is not None and gB > 0) else None),
                                         'n_exact_zero_before_B': int((n[:B] == 0).sum()), **info}])
                         prof_w.write([{**base, 'filler_seed': fs, 'objective': obj,

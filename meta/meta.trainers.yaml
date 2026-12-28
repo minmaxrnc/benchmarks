@@ -92,12 +92,14 @@ trainer_groups_bs8:
     train_batch_size: 8
 
 # Long-range Sequences (training length 131,072): the trainer_minmax recipe,
-# compiled, with 2 micro-batches of 32 sequences and a forward pass in chunks
+# compiled, with 4 micro-batches of 16 sequences and a forward pass in chunks
 # of 65,536 steps under gradient checkpointing (neither changes the
-# gradients). Mixed precision is a model setting (amp_dtype bf16,
-# recurrence_dtype fp16), so this trainer is paired with
-# minmax_s__l_(2)__amp_bf16__rec_fp16. The weights before training and after
-# epochs 1 and 2 are saved for scripts/gradient_probe.py (no effect on
+# gradients), for exactly 5 seeds (n_seeds: no early stop on the confidence
+# interval). 4 micro-batches fit a 40 GB A100 from the start: a retry after an
+# out-of-memory error re-draws the initial weights. Mixed precision is a model
+# setting (amp_dtype bf16, recurrence_dtype fp32), so this trainer is paired
+# with minmax_s__l_(2)__amp_bf16__rec_fp32. The weights before training and
+# after epochs 1 and 2 are saved for scripts/gradient_probe.py (no effect on
 # training).
 trainer_minmax_longseq:
   class: Trainer
@@ -107,7 +109,8 @@ trainer_minmax_longseq:
     scheduler: step
     lr: 0.001
     train_batch_size: 64
-    grad_accum_steps: 2
+    grad_accum_steps: 4
     max_unroll_steps: 65536
     compile_model: true
     save_checkpoint_epochs: [0, 1, 2]
+    n_seeds: 5

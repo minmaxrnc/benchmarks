@@ -34,9 +34,9 @@ S_L2 = 'minmax_s__l_(2)'
 LONGRANGE_PROTOCOL = {
     'ci_max_n': 5,
     'stopper__patience': 3,
-    'max_train_runtime': 43200,
-    'max_train_runtime__per_params': 43200,
-    'max_train_runtime__per_seed': 43200,
+    'max_train_runtime': 86400,
+    'max_train_runtime__per_params': 86400,
+    'max_train_runtime__per_seed': 86400,
     'eval_max_batch_size': 256,
 }
 
@@ -77,7 +77,7 @@ EXPECTED['groups_s4'] = (
     'groupstatetracking_s4_train__large', 'groupstatetracking_s4_val', 100,
     {'stopper__enabled': False, 'val_acc_giveup_threshold': 0.5})
 EXPECTED['longrange_sequences_(1)'] = (
-    [('minmax_s__l_(2)__amp_bf16__rec_fp16', 'trainer_minmax_longseq')],
+    [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq')],
     'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)
 
 EVALUATION_DATASET = {
@@ -190,9 +190,11 @@ class TestModelRecipes:
     def test_amp_variants_differ_only_in_precision(self):
         base = models.get_meta('minmax_s__l_(3)')['args']
         amp = models.get_meta('minmax_s__l_(3)__amp_bf16')['args']
-        lr = models.get_meta('minmax_s__l_(3)__amp_bf16__rec_fp16')['args']
+        rec16 = models.get_meta('minmax_s__l_(3)__amp_bf16__rec_fp16')['args']
+        rec32 = models.get_meta('minmax_s__l_(3)__amp_bf16__rec_fp32')['args']
         assert amp == base | {'amp_dtype': 'bf16'}
-        assert lr == base | {'amp_dtype': 'bf16', 'recurrence_dtype': 'fp16'}
+        assert rec16 == base | {'amp_dtype': 'bf16', 'recurrence_dtype': 'fp16'}
+        assert rec32 == base | {'amp_dtype': 'bf16', 'recurrence_dtype': 'fp32'}
 
     def test_trainers(self):
         get = lambda t: trainers.get_meta(t)['args']
@@ -203,7 +205,7 @@ class TestModelRecipes:
         assert get('trainer_groups_bs8')['train_batch_size'] == 8
         longseq = get('trainer_minmax_longseq')
         assert (longseq['train_batch_size'], longseq['grad_accum_steps'], longseq['max_unroll_steps'],
-                longseq['compile_model']) == (64, 2, 65536, True)
+                longseq['compile_model'], longseq['n_seeds']) == (64, 4, 65536, True, 5)
         for t in ('trainer_minmax', 'trainer_groups', 'trainer_minmax_longseq'):
             assert get(t)['optimizer'] == 'adam'
             assert get(t)['lr'] == 0.001
@@ -234,7 +236,7 @@ class TestModelsBuild:
         ('minmax_groups__l_(1)__d_(4)', 'groupstatetracking_s4_train__large', 92_330),
         ('minmax_groups__l_(1)__d_(5)', 'groupstatetracking_s4_train__large', 109_786),
         # Appendix app:experiments-longrange: 122,582 trainable parameters
-        ('minmax_s__l_(2)__amp_bf16__rec_fp16', 'sequences_grad_train_(1)', 122_582),
+        ('minmax_s__l_(2)__amp_bf16__rec_fp32', 'sequences_grad_train_(1)', 122_582),
     ])
     def test_parameter_counts(self, model, dataset, trainable):
         assert _n_params(models.instantiate(model, datasets.get_iosize(dataset))) == trainable

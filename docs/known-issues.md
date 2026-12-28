@@ -108,12 +108,21 @@ paper's text and the configurations that produced its numbers.
 - **Compiled.** The original MinMax run was compiled with `torch.compile` (its checkpoints carry the
   `_orig_mod.` prefix), and `trainer_minmax_longseq` compiles. Checkpoints are now saved from the
   uncompiled module, and the evaluator also accepts the prefixed ones.
-- **Precision.** bf16 AMP with the MinMax recurrence in fp16 (`amp_dtype: bf16`,
-  `recurrence_dtype: fp16`); in the original code these were called `precision` and `scan_dtype`.
+- **Precision.** bf16 AMP with the MinMax recurrence in fp32 (`amp_dtype: bf16`,
+  `recurrence_dtype: fp32`; in the original code these were called `precision` and `scan_dtype`).
+  Up to v0.2.0 the recurrence was in fp16 (`minmax_s__l_{L}__amp_bf16__rec_fp16`, still defined):
+  with it MinMax does not learn the task, and its training accuracy stays at the majority-class
+  baseline. The loss is a mean over more than 10^6 output steps per batch, so the per-step gradients
+  that reach the recurrence are tiny and underflow in fp16.
+- **Seeds.** Exactly 5 seeds (`n_seeds: 5` in `trainer_minmax_longseq`), rather than the
+  confidence-interval protocol, which can stop after 3; the time limit is 24 hours.
+- **Micro-batches.** 4 micro-batches of 16 sequences. With 2, a 40 GB A100 runs out of memory in the
+  first step, and the retry that doubles `grad_accum_steps` restarts the seed with newly drawn
+  initial weights.
 - **Parameters.** 122,582 trainable parameters, plus 260 non-trainable initial-state entries.
 - **Evaluation.** The original run was not evaluated on the 1,024,000-step dataset (its evaluator
   could not load compiled checkpoints); `longrange_sequences_(1)` includes the evaluation.
-- **Chunked training.** Gradient accumulation (2 micro-batches) and chunked forward passes with
+- **Chunked training.** Gradient accumulation (4 micro-batches) and chunked forward passes with
   gradient checkpointing (65,536 steps) leave the gradients unchanged up to floating-point rounding
   (`tests/test_trainer.py`).
 
