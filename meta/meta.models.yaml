@@ -305,3 +305,28 @@
     output_gate: true
     conv_type: basic
     s_r_init: asymmetric
+
+# DeltaNet and Mamba, the comparison models of the long-range Sequences
+# (models/deltanet, models/mamba). They need a CUDA GPU and extra packages
+# (requirements-longrange.txt; mamba-ssm and causal-conv1d as in
+# docs/reproducing.md). Sizes matched to MinMax-S.
+#
+# DeltaNet-S: d_model 90, 3 heads; intermediate_size 110 keeps the parameter
+# count close to MinMax-S (fla's GatedMLP would otherwise round it up to 256).
+'deltanet_small__l_{L:int}':
+  class: DeltaNet_LM
+  pretty_name: DeltaNet-S
+  args:
+    n_layers: '{L}'
+    d_model: 90
+    num_heads: 3
+    intermediate_size: 110
+
+# Mamba-S: d_model 95, RMSNorm, d_state 16, d_conv 4, expand 2 (defaults).
+'mamba_small__l_{L:int}':
+  class: Mamba_LM
+  pretty_name: Mamba-S
+  args:
+    n_layers: '{L}'
+    d_model: 95
+    normalisation: rmsnorm

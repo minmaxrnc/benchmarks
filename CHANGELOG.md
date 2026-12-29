@@ -27,6 +27,19 @@ The long-range Sequences experiment now matches the run reported in the paper.
   defined, for reference.
 - **Trainer argument `n_seeds`**: train exactly this many seeds, without the early stop on the
   confidence interval. Tiny mode (`--tiny`) trains one seed.
+- **Family `longrange_full`** (`longrange_full_sequences_(1)`): a full re-run of the long-range
+  Sequences with five model-trainer pairs, 5 seeds each: MinMax with its recipe in bf16 with an fp32
+  recurrence and in fp32, MinMax with DeltaNet's recipe, DeltaNet and Mamba. Models
+  `deltanet_small__l_{L}` and `mamba_small__l_{L}` (`models/deltanet`, `models/mamba`; CUDA only,
+  `requirements-longrange.txt`), trainers `trainer_minmax_longseq_deltanet_recipe`,
+  `trainer_deltanet_longseq` and `trainer_mamba_longseq`, scheduler `cosine_warmup` and optimizer
+  `adam_nodecay`.
+- **Trainer argument `resume_seeds`**: save each seed as it finishes and load the saved seeds instead
+  of training them again, so that a model-trainer pair can be spread over several sessions. A run
+  stopped by the time limit before its last seed is left unfinished, and the next run continues it.
+  `trainer_minmax_longseq` sets it.
+- **Trainer argument `early_stopping`**: turn early stopping on or off for one trainer (default: the
+  config's `stopper__enabled`).
 - **`reproduce --pairs MODEL[:TRAINER] ...`** (and the `pairs` key of a runtime config): train and
   evaluate only the given model-trainer pairs, so that the pairs of a family can be split across
   machines or sessions sharing the output folder (`benchmarks/utils/pairs.py`).

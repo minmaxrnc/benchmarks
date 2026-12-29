@@ -29,3 +29,12 @@ cosine:
   pretty_name: Cosine
   args:
     eta_min: 0.0
+
+# The DeltaNet paper's schedule: linear warm-up over 10% of the epochs, then
+# cosine decay to 10% of the learning rate (long-range DeltaNet recipe).
+cosine_warmup:
+  class: CosineWarmupLR
+  pretty_name: Cosine + Warmup
+  args:
+    warmup_fraction: 0.1
+    min_lr_ratio: 0.1

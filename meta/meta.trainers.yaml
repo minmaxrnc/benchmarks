@@ -114,3 +114,67 @@ trainer_minmax_longseq:
     compile_model: true
     save_checkpoint_epochs: [0, 1, 2]
     n_seeds: 5
+    resume_seeds: true
+
+# The full re-run of the long-range Sequences (longrange_full_sequences_{N}):
+# the other recipes, all with exactly 5 seeds, saved one by one (resume_seeds),
+# so that a pair can be spread over several sessions. The memory settings
+# (micro-batches, chunks of 65,536 steps under gradient checkpointing) change
+# no gradient.
+#
+# MinMax trained with DeltaNet's recipe (trainer_deltanet_longseq below):
+# AdamW, learning rate 3e-4, warm-up and cosine decay, no early stopping; with
+# trainer_minmax_longseq's memory and compilation settings.
+trainer_minmax_longseq_deltanet_recipe:
+  class: Trainer
+  pretty_name: MinMax with the DeltaNet recipe (long sequences, compiled)
+  args:
+    optimizer: adamW
+    scheduler: cosine_warmup
+    lr: 0.0003
+    train_batch_size: 64
+    grad_accum_steps: 4
+    max_unroll_steps: 65536
+    compile_model: true
+    save_checkpoint_epochs: [0, 1, 2]
+    n_seeds: 5
+    resume_seeds: true
+    early_stopping: false
+
+# DeltaNet: the recipe of the DeltaNet paper (AdamW with betas 0.9/0.95 and
+# weight decay 0.1, learning rate 3e-4, warm-up over 10% of the epochs and
+# cosine decay to 10%), without early stopping, so that every seed runs all
+# the epochs. Not compiled (fla's kernels are Triton already).
+trainer_deltanet_longseq:
+  class: Trainer
+  pretty_name: DeltaNet (long sequences)
+  args:
+    optimizer: adamW
+    scheduler: cosine_warmup
+    lr: 0.0003
+    train_batch_size: 64
+    grad_accum_steps: 2
+    max_unroll_steps: 65536
+    save_checkpoint_epochs: [0, 1, 2]
+    n_seeds: 5
+    resume_seeds: true
+    early_stopping: false
+
+# Mamba: the recipe of the Mamba paper's synthetic tasks (Adam without weight
+# decay, learning rate 1e-3, constant, gradient clipping at 1), with early
+# stopping. Mamba's fast kernel needs the whole sequence in one call, so the
+# forward pass is not chunked; 4 micro-batches fit a 40 GB A100.
+trainer_mamba_longseq:
+  class: Trainer
+  pretty_name: Mamba (long sequences)
+  args:
+    optimizer: adam_nodecay
+    scheduler: none
+    grad_clip: 1.0
+    lr: 0.001
+    train_batch_size: 64
+    grad_accum_steps: 4
+    max_unroll_steps: 131072
+    save_checkpoint_epochs: [0, 1, 2]
+    n_seeds: 5
+    resume_seeds: true

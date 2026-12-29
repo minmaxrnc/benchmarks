@@ -750,3 +750,101 @@ class TestSeedSkipRule:
     def test_invalid_n_seeds(self, tmp_path, n_seeds):
         with pytest.raises(ValueError, match='n_seeds'):
             _make_trainer(tmp_path, n_seeds=n_seeds)
+
+
+class _Interrupted(Exception):
+    """Stands for an interrupted session."""
+
+
+class TestSeedResume:
+    """resume_seeds: finished seeds are saved one by one and loaded instead
+    of trained again, so that a run can be spread over several sessions."""
+
+    PROTOCOL = {'stopper__enabled': False}
+    REAL_FIT = Trainer._fit
+
+    @staticmethod
+    def _count_fits(monkeypatch, interrupt_at=None):
+        """Record the seeds _fit trains; raise _Interrupted when it
+        reaches seed interrupt_at."""
+        real = TestSeedResume.REAL_FIT
+        seeds = []
+
+        def fake(self, seed, *args, **kwargs):
+            if seed == interrupt_at:
+                raise _Interrupted
+            seeds.append(seed)
+            return real(self, seed, *args, **kwargs)
+        monkeypatch.setattr(Trainer, '_fit', fake)
+        return seeds
+
+    def test_interrupted_run_continues_with_the_next_seed(self, tmp_path, fake_registry):
+        seeds = self._count_fits(fake_registry, interrupt_at=3)
+        with config.overrides(self.PROTOCOL), pytest.raises(_Interrupted):
+            _make_trainer(tmp_path, epochs=1, n_seeds=3, resume_seeds=True).fit()
+        assert seeds == [1, 2]
+        assert len(glob.glob(str(tmp_path / 'seed_result__*__seed_*.json'))) == 2
+        assert not (tmp_path / 'best_model.pt').exists()
+
+        seeds = self._count_fits(fake_registry)
+        with config.overrides(self.PROTOCOL):
+            assert _make_trainer(tmp_path, epochs=1, n_seeds=3, resume_seeds=True).fit() is not False
+        assert seeds == [3]
+        assert (tmp_path / 'best_model.pt').exists()
+
+    def test_loaded_seeds_give_the_same_result(self, tmp_path, fake_registry):
+        with config.overrides(self.PROTOCOL):
+            _make_trainer(tmp_path, epochs=1, n_seeds=2, resume_seeds=True).fit()
+        with open(tmp_path / 'train_log__summary.json') as f:
+            first = json.load(f)['values_for_best_model']
+        best = _load(tmp_path / 'best_model.pt')
+        for path in glob.glob(str(tmp_path / 'train_log__lr_*.json')) + [str(tmp_path / 'best_model.pt')]:
+            os.remove(path)
+
+        seeds = self._count_fits(fake_registry)
+        with config.overrides(self.PROTOCOL):
+            _make_trainer(tmp_path, epochs=1, n_seeds=2, resume_seeds=True).fit()
+        assert seeds == []
+        with open(tmp_path / 'train_log__summary.json') as f:
+            assert json.load(f)['values_for_best_model'] == first
+        _assert_same_weights(_load(tmp_path / 'best_model.pt'), best)
+
+    def test_time_limit_leaves_the_run_unfinished(self, tmp_path, fake_registry):
+        with config.overrides(self.PROTOCOL | {'max_train_runtime__per_params': 0}):
+            assert _make_trainer(tmp_path, epochs=1, n_seeds=3, resume_seeds=True).fit() is False
+        assert len(glob.glob(str(tmp_path / 'seed_result__*.json'))) == 1
+        assert not (tmp_path / 'best_model.pt').exists()
+        assert not glob.glob(str(tmp_path / 'train_log__lr_*.json'))
+
+        seeds = self._count_fits(fake_registry)
+        with config.overrides(self.PROTOCOL):
+            _make_trainer(tmp_path, epochs=1, n_seeds=3, resume_seeds=True).fit()
+        assert seeds == [2, 3]
+        assert (tmp_path / 'best_model.pt').exists()
+
+    def test_without_resume_seeds_nothing_is_saved_per_seed(self, tmp_path, fake_registry):
+        with config.overrides(self.PROTOCOL | {'max_train_runtime__per_params': 0}):
+            assert _make_trainer(tmp_path, epochs=1, n_seeds=3).fit() is None
+        assert not glob.glob(str(tmp_path / 'seed_result__*.json'))
+        assert (tmp_path / 'best_model.pt').exists()
+
+
+class TestEarlyStoppingOverride:
+    """early_stopping: None follows the config's stopper__enabled; False
+    trains every epoch."""
+
+    PROTOCOL = {'ci_min_n': 1, 'ci_max_n': 1, 'stopper__enabled': True, 'stopper__patience': 1}
+
+    def _epochs_run(self, tmp_path, monkeypatch, **kwargs):
+        # The validation loss only gets worse after epoch 1.
+        _scripted_validation(monkeypatch, [(0.1 * (i + 1), 0.5) for i in range(6)])
+        with config.overrides(self.PROTOCOL):
+            _make_trainer(tmp_path, epochs=6, **kwargs).fit()
+        with open(glob.glob(str(tmp_path / 'train_log__*__seed_1.csv'))[0]) as f:
+            return len(list(csv.DictReader(f)))
+
+    def test_default_follows_the_config(self, tmp_path, fake_registry):
+        assert self._epochs_run(tmp_path, fake_registry) < 6
+
+    def test_false_trains_every_epoch(self, tmp_path, fake_registry):
+        assert self._epochs_run(tmp_path, fake_registry, early_stopping=False) == 6

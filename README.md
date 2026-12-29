@@ -19,7 +19,7 @@ InductionHeads), the compiled+AMP throughput runs, the word problems on S_3 and 
 Sequences experiment with its majority-class baseline, event-gap statistics and gradient probe.
 
 ```bash
-python main.py reproduce main          # generate -> train -> evaluate; also: throughput, groups, longrange
+python main.py reproduce main          # generate -> train -> evaluate; also: throughput, groups, longrange, longrange_full
 python main.py reproduce main --tiny   # CPU smoke run of the whole pipeline
 ```
 
@@ -184,7 +184,7 @@ python main.py generate -c configs/paper/groups.yaml
 ```
 
 The runtime configs of the paper's experiments are in `configs/paper/` (`main`, `throughput`, `groups`,
-`longrange`).
+`longrange`, `longrange_full`).
 
 When calling the runnables programmatically you can pass a dictionary instead of a file via the `config` keyword argument:
 

@@ -9,6 +9,7 @@ paper's appendices on the synthetic benchmarks, with the `minmaxrnc` package (`m
 | `throughput` | row "MinMax (compiled+AMP)" of `tab:experiments-throughput`, and the claim that compilation and AMP leave the accuracy unchanged | `configs/paper/throughput.yaml` | `throughput_latching_(1..8)`, `throughput_sequences_(1..5)`, `throughput_inductionheads_(0..1)` |
 | `groups` | `tab:groups_results`, `fig:groups_eval` (`tab:groups_models` for the parameter counts) | `configs/paper/groups.yaml` | `groups_s3`, `groups_s4` |
 | `longrange` | `tab:longrange_results`, `tab:longrange_stats`, the majority-class baseline, the gradient probe | `configs/paper/longrange.yaml` | `longrange_sequences_(1)` |
+| `longrange_full` | the full re-run of the long-range Sequences: MinMax with its recipe in two precisions and with DeltaNet's recipe, DeltaNet and Mamba | `configs/paper/longrange_full.yaml` | `longrange_full_sequences_(1)` |
 
 Not part of this version:
 
@@ -19,7 +20,8 @@ Not part of this version:
 - a script that turns the outputs into the paper's tables and figures: the numbers have to be read
   from the output files (see [Where the numbers are](#where-the-numbers-are));
 - the other models of the paper (Mamba, xLSTM, DeltaNet, DeltaProduct) and the OpenWebText
-  experiment.
+  experiment, except DeltaNet and Mamba on the long-range Sequences (`longrange_full`).
+
 
 ## Running
 
@@ -50,8 +52,9 @@ python main.py reproduce --list
 
 Every step skips what is already on disk (saved datasets, completed training runs, completed evaluation
 seeds). An interrupted training run restarts the model-trainer pair from its first seed (the seeds of
-a pair are saved together once it completes); an interrupted evaluation resumes from the last completed
-seed. Datasets are written to `$DATA_DIR/datasets`
+a pair are saved together once it completes), except with the trainers of the long-range Sequences
+(`resume_seeds`), which save each seed as it finishes and continue with the next one; an interrupted
+evaluation resumes from the last completed seed. Datasets are written to `$DATA_DIR/datasets`
 and outputs to `$DATA_DIR/outputs` (`DATA_DIR` defaults to the current directory). Each `reproduce`
 call also writes a record of the family, steps, timings and run environment (Python, torch, CUDA,
 GPU, `minmaxrnc` versions) to `outputs/reproduce/<family>__<timestamp>.json`; each training seed
@@ -177,6 +180,46 @@ The baseline reads the saved datasets (`python main.py generate -c configs/paper
 first). The gradient probe reads `best_model.pt` and the epoch checkpoints of
 `longrange_sequences_(1)`; with `--checkpoints init` it needs no training. Both write data files
 (CSV/JSON) only.
+
+### Full re-run of the long-range Sequences (`longrange_full`)
+
+`longrange_full_sequences_(1)` has the datasets and the protocol of `longrange_sequences_(1)` (so
+the datasets of one family serve the other) and five model–trainer pairs, each trained for exactly 5
+seeds and evaluated as above:
+
+| Model | Trainer | Recipe | Early stopping |
+|---|---|---|---|
+| `minmax_s__l_(2)__amp_bf16__rec_fp32` | `trainer_minmax_longseq` | MinMax's (`trainer_minmax`), bf16 with an fp32 recurrence | patience 3 |
+| `minmax_s__l_(2)` | `trainer_minmax_longseq` | MinMax's, fp32 | patience 3 |
+| `minmax_s__l_(2)__amp_bf16__rec_fp32` | `trainer_minmax_longseq_deltanet_recipe` | DeltaNet's, bf16 with an fp32 recurrence | off |
+| `deltanet_small__l_(2)` | `trainer_deltanet_longseq` | DeltaNet's | off |
+| `mamba_small__l_(2)` | `trainer_mamba_longseq` | Mamba's | patience 3 |
+
+- DeltaNet's recipe: AdamW (betas 0.9 and 0.95, weight decay 0.1, eps 1e-5), learning rate 3e-4
+  with a linear warm-up over 10% of the epochs and a cosine decay to 10% of it (`cosine_warmup`),
+  batch size 64. Training MinMax with it separates the effect of the recipe from that of the model.
+  Without early stopping every seed runs all 30 epochs.
+- Mamba's recipe: Adam without weight decay (`adam_nodecay`), constant learning rate 1e-3, gradient
+  clipping at 1, batch size 64.
+- `deltanet_small__l_{L}`: `d_model` 90, 3 heads, `intermediate_size` 110 (fla's DeltaNet, run in
+  bf16 autocast, which fla's kernels require). `mamba_small__l_{L}`: `d_model` 95, RMSNorm,
+  mamba-ssm's defaults (`d_state` 16, `d_conv` 4, `expand` 2). Their forward passes are in
+  `models/deltanet` and `models/mamba`.
+- The trainers save each seed as it finishes (`resume_seeds`), so a pair can be spread over several
+  sessions; a seed interrupted mid-training restarts.
+
+DeltaNet and Mamba need a CUDA GPU and extra packages:
+
+```bash
+pip install -r requirements-longrange.txt         # flash-linear-attention, transformers
+pip install mamba-ssm causal-conv1d               # Mamba only
+python main.py reproduce longrange_full --pairs 'deltanet_small__l_(2)'
+python main.py reproduce longrange_full --pairs 'minmax_s__l_(2)__amp_bf16__rec_fp32:trainer_minmax_longseq_deltanet_recipe'
+```
+
+mamba-ssm and causal-conv1d compile their CUDA kernels unless a prebuilt wheel matches the
+installed torch: their GitHub releases have wheels for some torch versions only (with CUDA 13, up to
+torch 2.10).
 
 ## Where the numbers are
 

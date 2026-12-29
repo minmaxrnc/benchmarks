@@ -1,0 +1,6 @@
+# DeltaNet and Mamba for the longrange_full family (CUDA GPU only), on top
+# of requirements.txt. mamba-ssm and causal-conv1d have prebuilt wheels only
+# for some torch versions: see docs/reproducing.md.
+-r requirements.txt
+flash-linear-attention==0.5.2
+transformers>=4.45,<5

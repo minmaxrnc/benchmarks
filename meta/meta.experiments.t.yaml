@@ -286,3 +286,37 @@
     models_trainers:
       - model: minmax_s__l_({N}+1)__amp_bf16__rec_fp32
         trainer: trainer_minmax_longseq
+
+# Full re-run of the long-range Sequences(2), with the comparison models and
+# the alternative recipes (same datasets and protocol as
+# longrange_sequences_{N}). MinMax-S with its own recipe in bf16 with an fp32
+# recurrence and in fp32, and with DeltaNet's recipe; DeltaNet-S with its own
+# recipe; Mamba-S with its own recipe. Every pair runs exactly 5 seeds (the
+# trainers' n_seeds); DeltaNet's recipe has no early stopping (the trainers'
+# early_stopping), the others patience 3.
+'longrange_full_sequences_{N:int}':
+  class: Experiment
+  args:
+    epochs: 30
+    train_dataset: sequences_grad_train_({N})
+    val_dataset: sequences_grad_val_({N})
+    loss: CrossEntropyLoss
+    metric: TokenAccuracy
+    protocol:
+      ci_max_n: 5
+      stopper__patience: 3
+      max_train_runtime: 86400
+      max_train_runtime__per_params: 86400
+      max_train_runtime__per_seed: 86400
+      eval_max_batch_size: 256
+    models_trainers:
+      - model: minmax_s__l_({N}+1)__amp_bf16__rec_fp32
+        trainer: trainer_minmax_longseq
+      - model: minmax_s__l_({N}+1)
+        trainer: trainer_minmax_longseq
+      - model: minmax_s__l_({N}+1)__amp_bf16__rec_fp32
+        trainer: trainer_minmax_longseq_deltanet_recipe
+      - model: deltanet_small__l_({N}+1)
+        trainer: trainer_deltanet_longseq
+      - model: mamba_small__l_({N}+1)
+        trainer: trainer_mamba_longseq

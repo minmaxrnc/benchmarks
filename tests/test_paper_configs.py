@@ -79,6 +79,17 @@ EXPECTED['groups_s4'] = (
 EXPECTED['longrange_sequences_(1)'] = (
     [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq')],
     'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)
+EXPECTED['longrange_full_sequences_(1)'] = (
+    [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq'),
+     ('minmax_s__l_(2)', 'trainer_minmax_longseq'),
+     ('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq_deltanet_recipe'),
+     ('deltanet_small__l_(2)', 'trainer_deltanet_longseq'),
+     ('mamba_small__l_(2)', 'trainer_mamba_longseq')],
+    'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)
+
+# Comparison models: their classes register only where their packages
+# (fla, mamba-ssm) import, so they are not built here.
+COMPARISON_CLASSES = {'DeltaNet_LM', 'Mamba_LM'}
 
 EVALUATION_DATASET = {
     'main_latching': 'latching_evaluation_({})',
@@ -90,6 +101,7 @@ EVALUATION_DATASET = {
     'groups_s3': 'groupstatetracking_s3_evaluation',
     'groups_s4': 'groupstatetracking_s4_evaluation',
     'longrange_sequences': 'sequences_grad_evaluation_({})',
+    'longrange_full_sequences': 'sequences_grad_evaluation_({})',
 }
 
 
@@ -113,8 +125,8 @@ def _pairs(experiment):
 class TestPaperConfigFiles:
 
     def test_families(self):
-        assert sorted(CONFIGS) == ['groups', 'longrange', 'main', 'throughput']
-        assert reproduce.families() == ['groups', 'longrange', 'main', 'throughput']
+        assert sorted(CONFIGS) == ['groups', 'longrange', 'longrange_full', 'main', 'throughput']
+        assert reproduce.families() == ['groups', 'longrange', 'longrange_full', 'main', 'throughput']
 
     def test_every_paper_experiment_is_listed_once(self):
         assert sorted(ALL_EXPERIMENTS) == sorted(EXPECTED)
@@ -162,7 +174,9 @@ class TestExperimentResolution:
         for ds in (args['train_dataset'], args['val_dataset']):
             assert datasets.get_meta(ds)['class']
         for model, trainer in _pairs(name):
-            assert models.get_meta(model)['class'] == 'MinMaxRNC_LM'
+            cls = models.get_meta(model)['class']
+            assert cls in {'MinMaxRNC_LM'} | COMPARISON_CLASSES
+            assert (cls != 'MinMaxRNC_LM') <= (name == 'longrange_full_sequences_(1)')
             targs = trainers.get_meta(trainer)['args']
             assert optimizers.get_meta(targs['optimizer'])
             assert schedulers.get_meta(targs['scheduler'])
@@ -210,6 +224,28 @@ class TestModelRecipes:
             assert get(t)['optimizer'] == 'adam'
             assert get(t)['lr'] == 0.001
         assert optimizers.get_meta('adam')['args']['weight_decay'] == 1e-4
+        assert longseq['resume_seeds'] is True
+
+    def test_longrange_full_trainers(self):
+        get = lambda t: trainers.get_meta(t)['args']
+        recipe, deltanet, mamba = (get('trainer_minmax_longseq_deltanet_recipe'),
+                                   get('trainer_deltanet_longseq'), get('trainer_mamba_longseq'))
+        # MinMax with DeltaNet's recipe: DeltaNet's optimiser, schedule and
+        # protocol, with MinMax's memory and compilation settings
+        for k in ('optimizer', 'scheduler', 'lr', 'train_batch_size', 'early_stopping'):
+            assert recipe[k] == deltanet[k]
+        assert (recipe['optimizer'], recipe['scheduler'], recipe['lr'], recipe['early_stopping']) == \
+            ('adamW', 'cosine_warmup', 0.0003, False)
+        longseq = get('trainer_minmax_longseq')
+        for k in ('grad_accum_steps', 'max_unroll_steps', 'compile_model'):
+            assert recipe[k] == longseq[k]
+        assert (mamba['optimizer'], mamba['scheduler'], mamba['lr'], mamba['grad_clip']) == \
+            ('adam_nodecay', 'none', 0.001, 1.0)
+        assert 'early_stopping' not in mamba and 'early_stopping' not in longseq
+        for t in (recipe, deltanet, mamba):
+            assert (t['n_seeds'], t['resume_seeds'], t['save_checkpoint_epochs']) == (5, True, [0, 1, 2])
+        assert optimizers.get_meta('adam_nodecay')['args'] == {}
+        assert schedulers.get_meta('cosine_warmup')['args'] == {'warmup_fraction': 0.1, 'min_lr_ratio': 0.1}
 
 
 def _n_params(model, trainable_only=True):
@@ -224,6 +260,8 @@ class TestModelsBuild:
     def test_builds_without_warnings(self, name):
         iosize = datasets.get_iosize(experiments.get_meta(name)['args']['train_dataset'])
         for model, _ in _pairs(name):
+            if models.get_meta(model)['class'] in COMPARISON_CLASSES:
+                continue
             with warnings.catch_warnings():
                 warnings.simplefilter('error', UserWarning)
                 models.instantiate(model, iosize)

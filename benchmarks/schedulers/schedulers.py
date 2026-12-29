@@ -14,6 +14,7 @@ from .nonescheduler import NoneScheduler
 from .stepscheduler import StepLR
 from .warmupstepscheduler import WarmupStepLR
 from .cosinescheduler import CosineAnnealingLR
+from .cosinewarmupscheduler import CosineWarmupLR
 
 class Schedulers(Factory, metaclass=SingletonMeta):
     pass
@@ -23,5 +24,6 @@ schedulers = Schedulers(__name__, classes=[
     StepLR,
     WarmupStepLR,
     CosineAnnealingLR,
+    CosineWarmupLR,
 ])
 

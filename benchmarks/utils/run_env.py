@@ -14,7 +14,8 @@ from importlib import metadata
 
 import torch
 
-PACKAGES = ('minmaxrnc', 'numpy', 'triton', 'pyyaml')
+PACKAGES = ('minmaxrnc', 'numpy', 'triton', 'pyyaml', 'flash-linear-attention', 'fla-core', 'mamba-ssm',
+            'causal-conv1d', 'transformers')
 
 
 def environment():

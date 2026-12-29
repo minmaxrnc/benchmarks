@@ -1,0 +1,19 @@
+# Copyright (C) 2026 Alessandro Ronca
+#
+# This file is part of minmaxrnc-benchmarks.
+#
+# minmaxrnc-benchmarks is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# at your option any later version.
+
+# Full re-run of the long-range Sequences(2), with DeltaNet and Mamba and the
+# alternative recipes (Appendix app:experiments-longrange). Same datasets as
+# the longrange family. DeltaNet and Mamba need a CUDA GPU and the packages of
+# requirements-longrange.txt (and mamba-ssm, see docs/reproducing.md).
+
+experiments:
+  - longrange_full_sequences_(1)
+
+evaluations:
+  - longrange_full_sequences_(1)
