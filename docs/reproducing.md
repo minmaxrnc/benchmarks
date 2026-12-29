@@ -189,8 +189,8 @@ seeds and evaluated as above:
 
 | Model | Trainer | Recipe | Early stopping |
 |---|---|---|---|
-| `minmax_s__l_(2)__amp_bf16__rec_fp32` | `trainer_minmax_longseq` | MinMax's (`trainer_minmax`), bf16 with an fp32 recurrence | patience 3 |
-| `minmax_s__l_(2)` | `trainer_minmax_longseq` | MinMax's, fp32 | patience 3 |
+| `minmax_s__l_(2)__amp_bf16__rec_fp32` | `trainer_minmax_longseq_noes` | MinMax's (`trainer_minmax`), bf16 with an fp32 recurrence | off |
+| `minmax_s__l_(2)` | `trainer_minmax_longseq_noes` | MinMax's, fp32 | off |
 | `minmax_s__l_(2)__amp_bf16__rec_fp32` | `trainer_minmax_longseq_deltanet_recipe` | DeltaNet's, bf16 with an fp32 recurrence | off |
 | `deltanet_small__l_(2)` | `trainer_deltanet_longseq` | DeltaNet's | off |
 | `mamba_small__l_(2)` | `trainer_mamba_longseq` | Mamba's | patience 3 |
@@ -205,6 +205,10 @@ seeds and evaluated as above:
   bf16 autocast, which fla's kernels require). `mamba_small__l_{L}`: `d_model` 95, RMSNorm,
   mamba-ssm's defaults (`d_state` 16, `d_conv` 4, `expand` 2). Their forward passes are in
   `models/deltanet` and `models/mamba`.
+- MinMax's recipe runs without early stopping here (`trainer_minmax_longseq_noes`, otherwise
+  `trainer_minmax_longseq`): with patience 3, a seed that leaves the baseline late can be stopped at
+  the baseline. Compiled training on a GPU is not bit-reproducible, so whether a given seed is
+  stopped varies between runs.
 - The trainers save each seed as it finishes (`resume_seeds`), so a pair can be spread over several
   sessions; a seed interrupted mid-training restarts.
 

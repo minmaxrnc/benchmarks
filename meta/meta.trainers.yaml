@@ -116,6 +116,26 @@ trainer_minmax_longseq:
     n_seeds: 5
     resume_seeds: true
 
+# trainer_minmax_longseq without early stopping: every seed runs all 30
+# epochs. With patience 3, a seed that leaves the baseline late can be stopped
+# before it does (on the GPU the same seed is not bit-reproducible, so whether
+# it does varies between runs). Used by the full re-run.
+trainer_minmax_longseq_noes:
+  class: Trainer
+  pretty_name: MinMax (long sequences, compiled, no early stopping)
+  args:
+    optimizer: adam
+    scheduler: step
+    lr: 0.001
+    train_batch_size: 64
+    grad_accum_steps: 4
+    max_unroll_steps: 65536
+    compile_model: true
+    save_checkpoint_epochs: [0, 1, 2]
+    n_seeds: 5
+    resume_seeds: true
+    early_stopping: false
+
 # The full re-run of the long-range Sequences (longrange_full_sequences_{N}):
 # the other recipes, all with exactly 5 seeds, saved one by one (resume_seeds),
 # so that a pair can be spread over several sessions. The memory settings

@@ -80,8 +80,8 @@ EXPECTED['longrange_sequences_(1)'] = (
     [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq')],
     'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)
 EXPECTED['longrange_full_sequences_(1)'] = (
-    [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq'),
-     ('minmax_s__l_(2)', 'trainer_minmax_longseq'),
+    [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq_noes'),
+     ('minmax_s__l_(2)', 'trainer_minmax_longseq_noes'),
      ('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq_deltanet_recipe'),
      ('deltanet_small__l_(2)', 'trainer_deltanet_longseq'),
      ('mamba_small__l_(2)', 'trainer_mamba_longseq')],
@@ -242,6 +242,8 @@ class TestModelRecipes:
         assert (mamba['optimizer'], mamba['scheduler'], mamba['lr'], mamba['grad_clip']) == \
             ('adam_nodecay', 'none', 0.001, 1.0)
         assert 'early_stopping' not in mamba and 'early_stopping' not in longseq
+        # MinMax's recipe without early stopping: trainer_minmax_longseq otherwise
+        assert get('trainer_minmax_longseq_noes') == longseq | {'early_stopping': False}
         for t in (recipe, deltanet, mamba):
             assert (t['n_seeds'], t['resume_seeds'], t['save_checkpoint_epochs']) == (5, True, [0, 1, 2])
         assert optimizers.get_meta('adam_nodecay')['args'] == {}

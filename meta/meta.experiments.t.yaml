@@ -311,9 +311,9 @@
       eval_max_batch_size: 256
     models_trainers:
       - model: minmax_s__l_({N}+1)__amp_bf16__rec_fp32
-        trainer: trainer_minmax_longseq
+        trainer: trainer_minmax_longseq_noes
       - model: minmax_s__l_({N}+1)
-        trainer: trainer_minmax_longseq
+        trainer: trainer_minmax_longseq_noes
       - model: minmax_s__l_({N}+1)__amp_bf16__rec_fp32
         trainer: trainer_minmax_longseq_deltanet_recipe
       - model: deltanet_small__l_({N}+1)

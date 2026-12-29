@@ -33,7 +33,7 @@ The long-range Sequences experiment now matches the run reported in the paper.
   `deltanet_small__l_{L}` and `mamba_small__l_{L}` (`models/deltanet`, `models/mamba`; CUDA only,
   `requirements-longrange.txt`), trainers `trainer_minmax_longseq_deltanet_recipe`,
   `trainer_deltanet_longseq` and `trainer_mamba_longseq`, scheduler `cosine_warmup` and optimizer
-  `adam_nodecay`.
+  `adam_nodecay`. MinMax's recipe runs there without early stopping (`trainer_minmax_longseq_noes`).
 - **Trainer argument `resume_seeds`**: save each seed as it finishes and load the saved seeds instead
   of training them again, so that a model-trainer pair can be spread over several sessions. A run
   stopped by the time limit before its last seed is left unfinished, and the next run continues it.
