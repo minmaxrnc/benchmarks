@@ -15,6 +15,9 @@ The long-range Sequences experiment now matches the run reported in the paper.
 - **`scripts/gradient_probe.py`** probes the fp32-recurrence model, and reads the prediction one step
   after the completing token, at the last step (trained MinMax switches its output one step after
   it). `probe_ratio.csv` has a new `readout` column.
+- **`groups_s3`, `groups_s4`**: at most 3 seeds (`ci_max_n: 3`, was 10). This also limits the
+  generated datasets and the evaluation seeds to 3 per split: 3 evaluation datasets of 1,000 ×
+  1,024,000 steps per group instead of 10.
 - **`scripts/sequences_gap_stats.py`** calls the statistics *range* and *retention*, as the paper does
   (JSON keys `range` and `retention`, were `event_gap` and `retention_span`).
 
@@ -24,6 +27,9 @@ The long-range Sequences experiment now matches the run reported in the paper.
   defined, for reference.
 - **Trainer argument `n_seeds`**: train exactly this many seeds, without the early stop on the
   confidence interval. Tiny mode (`--tiny`) trains one seed.
+- **`reproduce --pairs MODEL[:TRAINER] ...`** (and the `pairs` key of a runtime config): train and
+  evaluate only the given model-trainer pairs, so that the pairs of a family can be split across
+  machines or sessions sharing the output folder (`benchmarks/utils/pairs.py`).
 
 ## 0.2.0 (2026-11-25)
 

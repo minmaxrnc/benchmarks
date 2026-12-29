@@ -150,7 +150,7 @@ python main.py evaluate
 python main.py throughput_report
 
 # Run one family of the paper's experiments (configs/paper/<family>.yaml)
-python main.py reproduce <family> [--tiny] [--steps generate train evaluate] [--select PREFIX]
+python main.py reproduce <family> [--tiny] [--steps generate train evaluate] [--select PREFIX] [--pairs MODEL[:TRAINER] ...]
 
 # List available runnables
 python main.py ls

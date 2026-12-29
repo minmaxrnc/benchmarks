@@ -13,6 +13,7 @@ from datetime import datetime
 
 from ..utils import meta
 from ..utils import runtime_config
+from ..utils import pairs
 from ..experiments.experiments import experiments
 
 from ..definitions import EXPERIMENTS_OUTPUT_DIR as OUTPUT_DIR
@@ -40,6 +41,8 @@ def run(*args, config=None):
         print(f"\n# Experiment: {experiments.str(experiment_name)}\n")
         print(f"Device: {device}")
         experiment = experiments.instantiate(experiment_name)
+        if cfg is not None and cfg.get('pairs'):
+            experiment.models_trainers = pairs.select(experiment.models_trainers, cfg['pairs'])
         experiment.run()
 
 

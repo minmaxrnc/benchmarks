@@ -71,11 +71,11 @@ for n in (0, 1):
 EXPECTED['groups_s3'] = (
     _groups_pairs((1, 2), (3, 4, 5), ('trainer_groups', 'trainer_groups_bs8')),
     'groupstatetracking_s3_train', 'groupstatetracking_s3_val', 30,
-    {'stopper__patience': 3, 'val_acc_giveup_threshold': 0.5})
+    {'stopper__patience': 3, 'val_acc_giveup_threshold': 0.5, 'ci_max_n': 3})
 EXPECTED['groups_s4'] = (
     _groups_pairs((1,), (4, 5), ('trainer_groups',)),
     'groupstatetracking_s4_train__large', 'groupstatetracking_s4_val', 100,
-    {'stopper__enabled': False, 'val_acc_giveup_threshold': 0.5})
+    {'stopper__enabled': False, 'val_acc_giveup_threshold': 0.5, 'ci_max_n': 3})
 EXPECTED['longrange_sequences_(1)'] = (
     [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq')],
     'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)

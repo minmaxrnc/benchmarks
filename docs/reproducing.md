@@ -36,6 +36,10 @@ python main.py reproduce longrange
 python main.py reproduce groups --steps train evaluate
 python main.py reproduce main --select main_inductionheads
 
+# only some model-trainer pairs (MODEL, or MODEL:TRAINER)
+python main.py reproduce groups --select groups_s4 --pairs 'minmax_groups__l_(1)__d_(4)'
+python main.py reproduce groups --select groups_s3 --pairs 'minmax_groups__l_(1)__d_(3):trainer_groups_bs8'
+
 # the same, one runnable at a time
 python main.py generate -c configs/paper/main.yaml
 python main.py train    -c configs/paper/main.yaml
@@ -44,12 +48,18 @@ python main.py evaluate -c configs/paper/main.yaml
 python main.py reproduce --list
 ```
 
-Every step skips what is already on disk (saved datasets, completed seeds, completed runs), so an
-interrupted run resumes from the last completed seed. Datasets are written to `$DATA_DIR/datasets`
+Every step skips what is already on disk (saved datasets, completed training runs, completed evaluation
+seeds). An interrupted training run restarts the model-trainer pair from its first seed (the seeds of
+a pair are saved together once it completes); an interrupted evaluation resumes from the last completed
+seed. Datasets are written to `$DATA_DIR/datasets`
 and outputs to `$DATA_DIR/outputs` (`DATA_DIR` defaults to the current directory). Each `reproduce`
 call also writes a record of the family, steps, timings and run environment (Python, torch, CUDA,
 GPU, `minmaxrnc` versions) to `outputs/reproduce/<family>__<timestamp>.json`; each training seed
 writes its own `run_env__*.json` next to its logs.
+
+Each model-trainer pair writes to its own folders, so the pairs of a family can be split with
+`--pairs` across machines or sessions that share `$DATA_DIR/outputs`. Generate the datasets on each
+machine (or copy them once they are complete): two processes must not write the same dataset.
 
 The paper's experiments are the ones enabled in `meta/meta.experiments.yaml` and
 `meta/meta.evaluations.yaml`, so a bare `python main.py train` (or `evaluate`) runs all of them; the
@@ -117,8 +127,8 @@ families. Throughput depends on the GPU; the paper's numbers are from a single A
 
 | Experiment | Models | Trainers | Data | Protocol |
 |---|---|---|---|---|
-| `groups_s3` | MinMax(L, d) for L ∈ {1, 2}, d ∈ {3, 4, 5} | `trainer_groups` (batch 64), `trainer_groups_bs8` | 20k sequences of length 128; validation 1k × 512 | 30 epochs, patience 3, seed-skip below 50% |
-| `groups_s4` | MinMax(1, d) for d ∈ {4, 5} | `trainer_groups` | 200k sequences of length 128; validation 1k × 512 | 100 epochs, early stopping off, seed-skip below 50% |
+| `groups_s3` | MinMax(L, d) for L ∈ {1, 2}, d ∈ {3, 4, 5} | `trainer_groups` (batch 64), `trainer_groups_bs8` | 20k sequences of length 128; validation 1k × 512 | 30 epochs, patience 3, seeds 1–3 |
+| `groups_s4` | MinMax(1, d) for d ∈ {4, 5} | `trainer_groups` | 200k sequences of length 128; validation 1k × 512 | 100 epochs, early stopping off, seeds 1–3 |
 
 - `minmax_groups__l_{L}__d_{D}`: `d_model` 90, one array of 16 neurons of state dimension d per
   layer (`neurons: [[d, 16]]`, `scalar_neurons: 0`), `s_r_init='asymmetric'`, the package defaults
@@ -126,9 +136,11 @@ families. Throughput depends on the GPU; the paper's numbers are from a single A
   108,166 on Word(S_3) and 92,330 / 109,786 on Word(S_4) (d = 3 / 4 / 5), as in `tab:groups_models`.
 - `trainer_groups`: Adam with weight decay 1e-4, learning rate 1e-3 annealed to 0 with a cosine
   schedule over the epochs.
-- Seed-skip: no further seeds once the upper bound of the 99% CI of the validation accuracy is below
-  50% (`val_acc_giveup_threshold`). The 4-hour limit is checked before a new seed, so Word(S_4) may
-  end with fewer than 3 seeds.
+- Seeds: at most 3 (`ci_max_n: 3` in the protocol), which is also the number of datasets generated
+  per split and of evaluation seeds. Since the confidence interval needs 3 seeds (`ci_min_n`),
+  neither its early stop nor the seed-skip (`val_acc_giveup_threshold: 0.5`, no further seeds once
+  the upper bound of the 99% CI of the validation accuracy is below 50%) ends a run before seed 3.
+  The 4-hour limit is checked before a new seed, so Word(S_4) may end with fewer than 3 seeds.
 - Labels: γ_t = γ_{t−1} ∘ σ_t = σ_1 ∘ … ∘ σ_t, with (p ∘ q)(i) = p(q(i))
   (`benchmarks/datasets/groupstatetracking.py`, tested in `tests/test_groupstatetracking.py`).
 - Evaluation on 1,000 sequences of 1,024,000 steps; every step is labelled.
@@ -196,7 +208,7 @@ paper). Dataset generation is not included.
 
 Disk: each evaluation dataset seed holds 1,000 × 1,024,000 tokens; the long-range training and
 validation datasets take about 13 GB for 5 seeds. The long-range run (about 15 h) exceeds a typical
-hosted-notebook session; runs resume from the last completed seed.
+hosted-notebook session, and an interrupted training run restarts from its first seed.
 
 ## Versions
 

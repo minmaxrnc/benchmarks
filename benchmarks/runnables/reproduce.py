@@ -12,11 +12,15 @@ evaluate, with the runtime config configs/paper/<family>.yaml.
 
     python main.py reproduce main                # the main battery
     python main.py reproduce groups --steps train evaluate
+    python main.py reproduce groups --select groups_s4 --pairs 'minmax_groups__l_(1)__d_(4)'
     python main.py reproduce longrange --tiny    # CPU smoke run
     python main.py reproduce --list
 
-Every step skips what is already on disk (saved datasets, completed seeds and
-runs), so an interrupted run resumes where it stopped. With --tiny, datasets,
+Every step skips what is already on disk (saved datasets, completed training
+runs, completed evaluation seeds); an interrupted training run restarts the
+model-trainer pair from its first seed. --pairs MODEL[:TRAINER]
+trains and evaluates only the given model-trainer pairs (benchmarks/utils/pairs.py),
+so that the pairs of a family can be split across machines sharing $DATA_DIR/outputs. With --tiny, datasets,
 epochs and seeds are shrunk (benchmarks/utils/tiny.py) and everything is
 written under $DATA_DIR/outputs-tiny instead of $DATA_DIR (main.py sets this
 up before the package is imported). A JSON record of each invocation (family,
@@ -36,6 +40,9 @@ import yaml
 from . import generate, train, evaluate
 from ..definitions import PAPER_CONFIGS_DIR, OUTPUT_DIR, TINY
 from ..utils.run_env import environment
+from ..utils import pairs as pairs_module
+from ..experiments.experiments import experiments
+from ..evaluations.evaluations import evaluations
 
 STEPS = ('generate', 'train', 'evaluate')
 
@@ -60,6 +67,15 @@ def select(cfg, prefix):
     return {k: [n for n in v if n.startswith(prefix)] for k, v in cfg.items()}
 
 
+def _pairs_of(cfg):
+    """The model-trainer pairs of the experiments and evaluations of cfg."""
+    lists = [experiments.get_models_trainers(name) for name in cfg['experiments']]
+    for name in cfg['evaluations']:
+        args = evaluations.get_property(name, 'args')
+        lists.append(args.get('models_trainers') or experiments.get_models_trainers(args['experiment']))
+    return lists
+
+
 def _write_record(family, record):
     out_dir = Path(OUTPUT_DIR) / 'reproduce'
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -76,6 +92,8 @@ def run(*argv):
                         help='steps to run, in this order (default: all)')
     parser.add_argument('--select', '-s', metavar='PREFIX', default=None,
                         help='only experiments/evaluations whose name starts with PREFIX')
+    parser.add_argument('--pairs', nargs='+', metavar='MODEL[:TRAINER]', default=None,
+                        help='train and evaluate only these model-trainer pairs (MODEL alone: all its trainers)')
     parser.add_argument('--tiny', action='store_true',
                         help='smoke run with tiny datasets, 2 epochs and 1 seed, under $DATA_DIR/outputs-tiny')
     parser.add_argument('--list', action='store_true', help='list the families and their experiments')
@@ -94,14 +112,24 @@ def run(*argv):
         return
 
     cfg = select(load_family(args.family), args.select)
+    if args.pairs:
+        try:
+            missing = pairs_module.unmatched(args.pairs, _pairs_of(cfg))
+        except ValueError as e:
+            raise SystemExit(str(e))
+        if missing:
+            raise SystemExit(f"--pairs: no such pair in the selected experiments: {', '.join(missing)}")
+        cfg['pairs'] = list(args.pairs)
     steps = [s for s in STEPS if s in args.steps]
     print(f"Reproducing '{args.family}'{' (tiny)' if TINY else ''}: steps {', '.join(steps)}")
     print(f"  experiments: {', '.join(cfg['experiments']) or '-'}")
     print(f"  evaluations: {', '.join(cfg['evaluations']) or '-'}")
+    if cfg.get('pairs'):
+        print(f"  pairs:       {', '.join(cfg['pairs'])}")
     print(f"  data dir:    {os.path.abspath(os.environ.get('DATA_DIR', '.'))}")
 
     record = {
-        'family': args.family, 'tiny': TINY, 'steps': steps, 'select': args.select,
+        'family': args.family, 'tiny': TINY, 'steps': steps, 'select': args.select, 'pairs': args.pairs,
         'config': cfg, 'environment': environment(), 'started': datetime.now().astimezone().isoformat(),
         'step_seconds': {},
     }

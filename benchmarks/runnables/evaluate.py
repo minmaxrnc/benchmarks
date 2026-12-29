@@ -14,6 +14,7 @@ from datetime import datetime
 
 from ..utils import meta
 from ..utils import runtime_config
+from ..utils import pairs
 from ..evaluations.evaluations import evaluations
 
 from ..definitions import EXPERIMENTS_OUTPUT_DIR
@@ -47,5 +48,7 @@ def run(*args, config=None):
         print(f"\n# Evaluation: {evaluations.str(evaluation_name)}\n")
         print(f"Device: {device}")
         evaluation = evaluations.instantiate(evaluation_name)
+        if cfg is not None and cfg.get('pairs'):
+            evaluation.models_trainers = pairs.select(evaluation.models_trainers, cfg['pairs'])
         evaluation.run()
 
