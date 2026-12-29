@@ -50,10 +50,13 @@ def load_models():
     for name in sorted(os.listdir(models_dir)):
         package_dir = os.path.join(models_dir, name)
         if os.path.isdir(package_dir) and os.path.isfile(os.path.join(package_dir, '__init__.py')):
+            # A package whose dependencies are missing, or do not import with
+            # the installed torch (e.g. fla or mamba-ssm), is skipped with a
+            # warning, so that the other models still run.
             try:
                 importlib.import_module(name)
-            except ImportError as e:
-                print(f"Warning: could not import model package '{name}': {e}")
+            except Exception as e:
+                print(f"Warning: could not import model package '{name}': {type(e).__name__}: {e}")
 
 
 def startup():

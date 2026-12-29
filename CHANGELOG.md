@@ -38,6 +38,8 @@ The long-range Sequences experiment now matches the run reported in the paper.
   of training them again, so that a model-trainer pair can be spread over several sessions. A run
   stopped by the time limit before its last seed is left unfinished, and the next run continues it.
   `trainer_minmax_longseq` sets it.
+- **`main.py`** skips a model package that fails to import with any error, not only ImportError
+  (e.g. a dependency built for another torch), with a warning, so that the other models still run.
 - **Trainer argument `early_stopping`**: turn early stopping on or off for one trainer (default: the
   config's `stopper__enabled`).
 - **`reproduce --pairs MODEL[:TRAINER] ...`** (and the `pairs` key of a runtime config): train and
