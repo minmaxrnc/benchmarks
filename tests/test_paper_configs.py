@@ -87,6 +87,15 @@ EXPECTED['longrange_full_sequences_(1)'] = (
      ('mamba_small__l_(2)', 'trainer_mamba_longseq')],
     'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)
 
+EXPECTED['longrange_long_sequences_(1)'] = (
+    [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq_deltanet_recipe_bs16'),
+     ('deltanet_small__l_(2)', 'trainer_deltanet_longseq_bs16')],
+    'sequences_grad_train_long_(1)', 'sequences_grad_val_long_(1)', 30, LONGRANGE_PROTOCOL | {'ci_max_n': 3})
+EXPECTED['longrange_smalldata_sequences_(1)'] = (
+    [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq_deltanet_recipe'),
+     ('deltanet_small__l_(2)', 'trainer_deltanet_longseq')],
+    'sequences_grad_train_small_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)
+
 # Comparison models: their classes register only where their packages
 # (fla, mamba-ssm) import, so they are not built here.
 COMPARISON_CLASSES = {'DeltaNet_LM', 'Mamba_LM'}
@@ -102,7 +111,10 @@ EVALUATION_DATASET = {
     'groups_s4': 'groupstatetracking_s4_evaluation',
     'longrange_sequences': 'sequences_grad_evaluation_({})',
     'longrange_full_sequences': 'sequences_grad_evaluation_({})',
+    'longrange_long_sequences': 'sequences_grad_evaluation_long_({})',
+    'longrange_smalldata_sequences': 'sequences_grad_evaluation_({})',
 }
+EVALUATION_LENGTH = {'longrange_long_sequences': 2_097_152}
 
 
 def _paper_configs():
@@ -125,8 +137,8 @@ def _pairs(experiment):
 class TestPaperConfigFiles:
 
     def test_families(self):
-        assert sorted(CONFIGS) == ['groups', 'longrange', 'longrange_full', 'main', 'throughput']
-        assert reproduce.families() == ['groups', 'longrange', 'longrange_full', 'main', 'throughput']
+        assert sorted(CONFIGS) == ['groups', 'longrange', 'longrange_full', 'longrange_variants', 'main', 'throughput']
+        assert reproduce.families() == ['groups', 'longrange', 'longrange_full', 'longrange_variants', 'main', 'throughput']
 
     def test_every_paper_experiment_is_listed_once(self):
         assert sorted(ALL_EXPERIMENTS) == sorted(EXPECTED)
@@ -176,7 +188,8 @@ class TestExperimentResolution:
         for model, trainer in _pairs(name):
             cls = models.get_meta(model)['class']
             assert cls in {'MinMaxRNC_LM'} | COMPARISON_CLASSES
-            assert (cls != 'MinMaxRNC_LM') <= (name == 'longrange_full_sequences_(1)')
+            comparison_allowed = name.startswith('longrange_') and name != 'longrange_sequences_(1)'
+            assert (cls != 'MinMaxRNC_LM') <= comparison_allowed
             targs = trainers.get_meta(trainer)['args']
             assert optimizers.get_meta(targs['optimizer'])
             assert schedulers.get_meta(targs['scheduler'])
@@ -188,7 +201,7 @@ class TestExperimentResolution:
         family = name.split('_(')[0]
         n = name[len(family) + 2:-1] if '_(' in name else None
         assert args['dataset'] == EVALUATION_DATASET[family].format(n)
-        assert datasets.get_length(args['dataset']) == 1_024_000
+        assert datasets.get_length(args['dataset']) == EVALUATION_LENGTH.get(family, 1_024_000)
 
 
 class TestModelRecipes:
@@ -225,6 +238,36 @@ class TestModelRecipes:
             assert get(t)['lr'] == 0.001
         assert optimizers.get_meta('adam')['args']['weight_decay'] == 1e-4
         assert longseq['resume_seeds'] is True
+
+    def test_longrange_variant_datasets(self):
+        get = lambda d: datasets.get_meta(d)['args']
+        base, long_, small = (get('sequences_grad_train_(1)'), get('sequences_grad_train_long_(1)'),
+                              get('sequences_grad_train_small_(1)'))
+        same = ('n_ordered_seq', 'n_distinct_seqs', 'multiplicity', 'n_other_tokens', 'p_reset')
+        for d in (long_, small, get('sequences_grad_val_long_(1)')):
+            assert {k: d[k] for k in same} == {k: base[k] for k in same}
+        # longer ranges: 4 times longer, two relevant tokens per sequence, as many tokens
+        assert long_['length'] == [4 * base['length'][0]] * 2
+        assert abs(long_['p_set'] * long_['length'][0] - base['p_set'] * base['length'][0]) < 1e-3
+        assert long_['size'] * long_['length'][0] == base['size'] * base['length'][0]
+        val, val_long = get('sequences_grad_val_(1)'), get('sequences_grad_val_long_(1)')
+        assert val_long['size'] * val_long['length'][0] == val['size'] * val['length'][0]
+        ev, ev_long = get('sequences_grad_evaluation_(1)'), get('sequences_grad_evaluation_long_(1)')
+        assert ev_long['size'] * ev_long['length'] == ev['size'] * ev['length'] * 2_097_152 // 2_048_000
+        assert ev_long['p_set'] == ev['p_set'] / 4
+        # less data: a quarter of the sequences, the same distribution
+        assert small == base | {'size': base['size'] // 4}
+
+    def test_longrange_variant_trainers(self):
+        get = lambda t: trainers.get_meta(t)['args']
+        for t, base in (('trainer_minmax_longseq_deltanet_recipe_bs16', 'trainer_minmax_longseq_deltanet_recipe'),
+                        ('trainer_deltanet_longseq_bs16', 'trainer_deltanet_longseq')):
+            a, b = get(t), get(base)
+            # a quarter of the sequences per batch, 4 times longer: the same tokens per step
+            assert a['train_batch_size'] * 4 == b['train_batch_size']
+            assert (a['n_seeds'], a['grad_accum_steps']) == (3, 1)
+            for k in ('optimizer', 'scheduler', 'lr', 'max_unroll_steps', 'early_stopping', 'resume_seeds'):
+                assert a.get(k) == b.get(k), (t, k)
 
     def test_longrange_full_trainers(self):
         get = lambda t: trainers.get_meta(t)['args']

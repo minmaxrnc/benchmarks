@@ -10,6 +10,7 @@ paper's appendices on the synthetic benchmarks, with the `minmaxrnc` package (`m
 | `groups` | `tab:groups_results`, `fig:groups_eval` (`tab:groups_models` for the parameter counts) | `configs/paper/groups.yaml` | `groups_s3`, `groups_s4` |
 | `longrange` | `tab:longrange_results`, `tab:longrange_stats`, the majority-class baseline, the gradient probe | `configs/paper/longrange.yaml` | `longrange_sequences_(1)` |
 | `longrange_full` | the full re-run of the long-range Sequences: MinMax with its recipe in two precisions and with DeltaNet's recipe, DeltaNet and Mamba | `configs/paper/longrange_full.yaml` | `longrange_full_sequences_(1)` |
+| `longrange_variants` | harder variants of the long-range Sequences (4 times longer ranges; a quarter of the data), MinMax and DeltaNet with DeltaNet's recipe | `configs/paper/longrange_variants.yaml` | `longrange_long_sequences_(1)`, `longrange_smalldata_sequences_(1)` |
 
 Not part of this version:
 
@@ -20,7 +21,8 @@ Not part of this version:
 - a script that turns the outputs into the paper's tables and figures: the numbers have to be read
   from the output files (see [Where the numbers are](#where-the-numbers-are));
 - the other models of the paper (Mamba, xLSTM, DeltaNet, DeltaProduct) and the OpenWebText
-  experiment, except DeltaNet and Mamba on the long-range Sequences (`longrange_full`).
+  experiment, except DeltaNet and Mamba on the long-range Sequences (`longrange_full`,
+  `longrange_variants`).
 
 
 ## Running
@@ -220,6 +222,33 @@ python main.py reproduce longrange_full --pairs 'minmax_s__l_(2)__amp_bf16__rec_
 mamba-ssm and causal-conv1d compile their CUDA kernels unless a prebuilt wheel matches the
 installed torch: their GitHub releases have wheels for some torch versions only (with CUDA 13, up to
 torch 2.10).
+
+### Harder variants of the long-range Sequences (`longrange_variants`)
+
+Two variants where the ranges are harder to bridge. Both train MinMax
+(`minmax_s__l_(2)__amp_bf16__rec_fp32`) and DeltaNet (`deltanet_small__l_(2)`) with DeltaNet's
+recipe, without early stopping, so that a difference between them is not the recipe's.
+
+| Experiment | Datasets | Trainers | Seeds |
+|---|---|---|---|
+| `longrange_long_sequences_(1)` | `sequences_grad_{train,val}_long_(1)`: 5,000 and 250 sequences of 524,288 steps, `p_set` = 2^-18; `sequences_grad_evaluation_long_(1)`: 500 sequences of 2,097,152 steps | `trainer_minmax_longseq_deltanet_recipe_bs16`, `trainer_deltanet_longseq_bs16` | 3 |
+| `longrange_smalldata_sequences_(1)` | `sequences_grad_train_small_(1)`: 5,000 sequences of `sequences_grad_train_(1)`'s distribution; the usual validation and evaluation datasets | `trainer_minmax_longseq_deltanet_recipe`, `trainer_deltanet_longseq` | 5 |
+
+- **Longer ranges**: each sequence still has two relevant tokens in expectation, but 4 times as many
+  steps, so the ranges are 4 times longer. The datasets have as many tokens as the usual ones, and
+  the `_bs16` trainers take 16 sequences per step instead of 64: the same tokens per step and the
+  same steps per epoch.
+- **Less data**: a quarter of the training sequences, with the same distribution.
+
+```bash
+python main.py reproduce longrange_variants --select longrange_long --pairs 'deltanet_small__l_(2)'
+python scripts/gradient_probe.py --experiment 'longrange_long_sequences_(1)' --model 'deltanet_small__l_(2)' \
+    --trainer trainer_deltanet_longseq_bs16 --checkpoints init --length 524288 \
+    --gaps 1 10 100 1000 10000 100000 400000 --out probe_deltanet_init
+```
+
+`scripts/gradient_probe.py` probes DeltaNet as well as MinMax (in fp32, with fla's
+`fused_recurrent` kernel, since the chunk kernel rejects fp32); the state Jacobian is MinMax's only.
 
 ## Where the numbers are
 
