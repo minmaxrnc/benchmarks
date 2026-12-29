@@ -320,3 +320,50 @@
         trainer: trainer_deltanet_longseq
       - model: mamba_small__l_({N}+1)
         trainer: trainer_mamba_longseq
+
+# Variants of the long-range Sequences(2) where the ranges are harder to
+# bridge, with DeltaNet's recipe for both models (so that a difference is not
+# the recipe's). Longer ranges: sequences of 524,288 steps, ranges 4 times
+# longer, same tokens per epoch, 3 seeds.
+'longrange_long_sequences_{N:int}':
+  class: Experiment
+  args:
+    epochs: 30
+    train_dataset: sequences_grad_train_long_({N})
+    val_dataset: sequences_grad_val_long_({N})
+    loss: CrossEntropyLoss
+    metric: TokenAccuracy
+    protocol:
+      ci_max_n: 3
+      stopper__patience: 3
+      max_train_runtime: 86400
+      max_train_runtime__per_params: 86400
+      max_train_runtime__per_seed: 86400
+      eval_max_batch_size: 256
+    models_trainers:
+      - model: minmax_s__l_({N}+1)__amp_bf16__rec_fp32
+        trainer: trainer_minmax_longseq_deltanet_recipe_bs16
+      - model: deltanet_small__l_({N}+1)
+        trainer: trainer_deltanet_longseq_bs16
+
+# Less data: a quarter of the training sequences (5,000), 5 seeds.
+'longrange_smalldata_sequences_{N:int}':
+  class: Experiment
+  args:
+    epochs: 30
+    train_dataset: sequences_grad_train_small_({N})
+    val_dataset: sequences_grad_val_({N})
+    loss: CrossEntropyLoss
+    metric: TokenAccuracy
+    protocol:
+      ci_max_n: 5
+      stopper__patience: 3
+      max_train_runtime: 86400
+      max_train_runtime__per_params: 86400
+      max_train_runtime__per_seed: 86400
+      eval_max_batch_size: 256
+    models_trainers:
+      - model: minmax_s__l_({N}+1)__amp_bf16__rec_fp32
+        trainer: trainer_minmax_longseq_deltanet_recipe
+      - model: deltanet_small__l_({N}+1)
+        trainer: trainer_deltanet_longseq

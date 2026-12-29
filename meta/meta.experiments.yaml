@@ -159,3 +159,9 @@ longrange_sequences_(1):
 longrange_full_sequences_(1):
   enabled: true
   from_template: true
+longrange_long_sequences_(1):
+  enabled: true
+  from_template: true
+longrange_smalldata_sequences_(1):
+  enabled: true
+  from_template: true

@@ -43,9 +43,14 @@ Hutchinson estimate) and, for same-layer blocks -- which are exactly diagonal
 with entries in {0, 1} -- the fraction of state components whose derivative
 is exactly 1.
 
-Precision: 'train' = the model as configured (bf16 AMP, fp32 recurrence:
-amp_dtype='bf16', recurrence_dtype='fp32'); 'fp32' = the same weights with
-amp_dtype=None and recurrence_dtype='fp32'.
+Precision: 'train' = the model as configured (MinMax: bf16 AMP, fp32
+recurrence: amp_dtype='bf16', recurrence_dtype='fp32'; DeltaNet: bf16
+autocast, fla's chunk kernel); 'fp32' = the same weights in fp32 (MinMax:
+amp_dtype=None and recurrence_dtype='fp32'; DeltaNet: autocast off and fla's
+fused_recurrent kernel, since the chunk kernel rejects fp32).
+
+Models: MinMax (MinMaxRNC_LM) and DeltaNet (DeltaNet_LM, CUDA only, see
+models/deltanet); the state Jacobian is computed for MinMax only.
 
 Checkpoints: 'init' (freshly initialised models, one per --init-seeds),
 'trained' (best_model.pt of the experiment), 'epochs' (the
@@ -165,14 +170,26 @@ def iosize(dataset=DATASET):
     return datasets.get_iosize(dataset)
 
 
-def dtype_label(mode):
-    return TRAIN_DTYPE_LABEL if mode == 'train' else 'fp32'
+def model_class(model_name):
+    from benchmarks.models.models import models
+    return models.get_meta(model_name)['class']
+
+
+def is_minmax(model_name):
+    return model_class(model_name) == 'MinMaxRNC_LM'
+
+
+def dtype_label(mode, model_name=MODEL):
+    if mode != 'train':
+        return 'fp32'
+    return TRAIN_DTYPE_LABEL if is_minmax(model_name) else 'bf16-autocast'
 
 
 def instantiate(model_name, mode):
-    """The model as configured ('train') or with fp32 precision ('fp32')."""
+    """The model as configured ('train') or with fp32 precision ('fp32'; for
+    DeltaNet the precision is chosen in forward_logits)."""
     from benchmarks.models.models import models
-    if mode == 'train':
+    if mode == 'train' or not is_minmax(model_name):
         return models.instantiate(model_name, iosize())
     args = models.get_meta(model_name)['args'] | FP32_ARGS
     return models._get_class(model_name)(model_name, iosize(), **args)
@@ -239,7 +256,27 @@ def _input_embedding(model):
     return embs[0]
 
 
-def sensitivity(model, x, B, matched_id, none_id, readout=None):
+def forward_logits(model, mode, x):
+    """One forward over the whole of x (a single chunk: its gradients equal
+    those of the chunked, checkpointed training forward). DeltaNet in fp32:
+    autocast off and fla's fused_recurrent kernel."""
+    import torch
+    if mode == 'fp32' and type(model).__name__ == 'DeltaNet_LM':
+        layers = model._lm.model.layers
+        old = [layer.attn.mode for layer in layers]
+        try:
+            for layer in layers:
+                layer.attn.mode = 'fused_recurrent'
+            with torch.autocast(device_type=x.device.type, enabled=False):
+                out = model._lm(input_ids=x, use_cache=False, return_dict=True)
+            return out.logits.float()
+        finally:
+            for layer, m in zip(layers, old):
+                layer.attn.mode = m
+    return model(x, unroll_steps=x.shape[1])
+
+
+def sensitivity(model, x, B, matched_id, none_id, readout=None, mode='train'):
     """One forward (a single chunk: its gradients equal those of the
     chunked, checkpointed training forward), one backward per objective, on
     the prediction at step `readout` (default B). Returns per-objective (T,)
@@ -256,7 +293,7 @@ def sensitivity(model, x, B, matched_id, none_id, readout=None):
     handle = _input_embedding(model).register_forward_hook(hook)
     try:
         with torch.enable_grad():
-            logits = model(x, unroll_steps=x.shape[1])
+            logits = forward_logits(model, mode, x)
     finally:
         handle.remove()
     if len(captured) != 1:
@@ -407,14 +444,14 @@ def run(checkpoints=('init', 'trained', 'epochs'), init_seeds=(1, 2, 3), gaps=DE
                                                              model_name, trainer):
             sd = loader()
             for mode in dtypes:
-                label = dtype_label(mode)
+                label = dtype_label(mode, model_name)
                 t0 = time.time()
                 model = build_model(model_name, mode, sd, device)
                 base = {'checkpoint': ckpt, 'ckpt_seed': ckpt_seed, 'dtype': label}
                 for (gap, fs), (x, A, B) in probes.items():
                     x = x.to(device)
                     readout = x.shape[1] - 1
-                    norms, info = sensitivity(model, x, B, matched_id, none_id, readout=readout)
+                    norms, info = sensitivity(model, x, B, matched_id, none_id, readout=readout, mode=mode)
                     offs = profile_offsets(B, gaps)
                     for obj, n in norms.items():
                         gB = float(n[B])
@@ -430,7 +467,7 @@ def run(checkpoints=('init', 'trained', 'epochs'), init_seeds=(1, 2, 3), gaps=DE
                                        'grad_norm_rel': (float(n[B - o]) / gB if gB > 0 else None)}
                                       for o in offs])
                         n_rows += 1
-                    if (state_jacobian and gap is not None and fs == filler_seeds[0]
+                    if (state_jacobian and is_minmax(model_name) and gap is not None and fs == filler_seeds[0]
                             and (state_max_gap is None or gap <= state_max_gap)):
                         try:
                             rows = minmax_state_jacobian(model, x, A, B, K=state_K, chunk=state_chunk)
@@ -448,7 +485,7 @@ def run(checkpoints=('init', 'trained', 'epochs'), init_seeds=(1, 2, 3), gaps=DE
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0].replace('of MinMax', 'of MinMax and DeltaNet'))
     ap.add_argument('--checkpoints', nargs='+', default=['init', 'trained', 'epochs'],
                     choices=['init', 'trained', 'epochs'])
     ap.add_argument('--init-seeds', nargs='+', type=int, default=[1, 2, 3])

@@ -577,6 +577,73 @@ sequences_grad_evaluation_(1):
     p_set: 1.0e-05
     p_reset: 1.0e-06
 
+# Variants of the long-range Sequences(2) (longrange_variants family).
+#
+# Longer ranges: sequences of 2^19 = 524,288 steps with p_set = 2^-18, so that
+# each sequence still contains two relevant tokens in expectation but the
+# ranges are 4 times longer. 5,000 training sequences (and 250 validation
+# sequences): as many tokens as sequences_grad_{train,val}_(1). Evaluation on
+# 500 sequences of 2^21 = 2,097,152 steps (as many tokens as
+# sequences_grad_evaluation_(1)), with p_set = 2.5e-6 (4 times sparser) and no
+# resets.
+sequences_grad_train_long_(1):
+  class: Sequences
+  args:
+    kind: train
+    size: 5000
+    length:
+      - 524288
+      - 524288
+    n_ordered_seq: 2
+    n_distinct_seqs: 2
+    multiplicity: 2
+    n_other_tokens: 10
+    p_set: 3.8147e-6
+    p_reset: 0.0
+sequences_grad_val_long_(1):
+  class: Sequences
+  args:
+    kind: val
+    size: 250
+    length:
+      - 524288
+      - 524288
+    n_ordered_seq: 2
+    n_distinct_seqs: 2
+    multiplicity: 2
+    n_other_tokens: 10
+    p_set: 3.8147e-6
+    p_reset: 0.0
+sequences_grad_evaluation_long_(1):
+  class: Sequences
+  args:
+    kind: evaluation
+    size: 500
+    length: 2097152
+    n_ordered_seq: 2
+    n_distinct_seqs: 2
+    multiplicity: 2
+    n_other_tokens: 10
+    p_set: 2.5e-06
+    p_reset: 0.0
+
+# Less data: 5,000 training sequences of sequences_grad_train_(1)'s
+# distribution (a quarter); validated and evaluated on the usual datasets.
+sequences_grad_train_small_(1):
+  class: Sequences
+  args:
+    kind: train
+    size: 5000
+    length:
+      - 131072
+      - 131072
+    n_ordered_seq: 2
+    n_distinct_seqs: 2
+    multiplicity: 2
+    n_other_tokens: 10
+    p_set: 1.5259e-5
+    p_reset: 0.0
+
 # ------------------------------------------------------------------
 # Word problems on permutation groups (Appendix tab:groups_datasets): fixed
 # length T; the label at step t is the running product of the inputs

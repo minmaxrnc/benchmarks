@@ -34,6 +34,13 @@ The long-range Sequences experiment now matches the run reported in the paper.
   `requirements-longrange.txt`), trainers `trainer_minmax_longseq_deltanet_recipe`,
   `trainer_deltanet_longseq` and `trainer_mamba_longseq`, scheduler `cosine_warmup` and optimizer
   `adam_nodecay`.
+- **Family `longrange_variants`**: two harder variants of the long-range Sequences, MinMax and
+  DeltaNet both trained with DeltaNet's recipe. `longrange_long_sequences_(1)`: ranges 4 times longer
+  (sequences of 524,288 steps, datasets `sequences_grad_{train,val,evaluation}_long_(1)`, trainers
+  `trainer_minmax_longseq_deltanet_recipe_bs16` and `trainer_deltanet_longseq_bs16`, 3 seeds).
+  `longrange_smalldata_sequences_(1)`: a quarter of the training data
+  (`sequences_grad_train_small_(1)`, 5 seeds).
+- **`scripts/gradient_probe.py`** probes DeltaNet (`--model deltanet_small__l_(2)`) as well as MinMax.
 - **Trainer argument `resume_seeds`**: save each seed as it finishes and load the saved seeds instead
   of training them again, so that a model-trainer pair can be spread over several sessions. A run
   stopped by the time limit before its last seed is left unfinished, and the next run continues it.

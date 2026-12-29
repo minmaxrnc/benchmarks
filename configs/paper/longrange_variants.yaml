@@ -1,0 +1,22 @@
+# Copyright (C) 2026 Alessandro Ronca
+#
+# This file is part of minmaxrnc-benchmarks.
+#
+# minmaxrnc-benchmarks is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# at your option any later version.
+
+# Variants of the long-range Sequences(2) with harder ranges, MinMax and
+# DeltaNet both trained with DeltaNet's recipe: 4 times longer ranges
+# (sequences of 524,288 steps), and a quarter of the training data. DeltaNet
+# needs a CUDA GPU (requirements-longrange.txt). See also
+# scripts/gradient_probe.py --experiment longrange_long_sequences_(1).
+
+experiments:
+  - longrange_long_sequences_(1)
+  - longrange_smalldata_sequences_(1)
+
+evaluations:
+  - longrange_long_sequences_(1)
+  - longrange_smalldata_sequences_(1)

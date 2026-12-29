@@ -160,6 +160,42 @@ trainer_deltanet_longseq:
     resume_seeds: true
     early_stopping: false
 
+# Longer-range variant (longrange_long_sequences_{N}): DeltaNet's recipe for
+# both models, with batches of 16 sequences of 524,288 steps (as many tokens
+# per step, and as many steps per epoch, as 64 sequences of 131,072 steps), 3
+# seeds. The chunks of 65,536 steps keep the memory of a micro-batch of 16
+# sequences as in the other runs.
+trainer_minmax_longseq_deltanet_recipe_bs16:
+  class: Trainer
+  pretty_name: MinMax with the DeltaNet recipe (sequences of 524,288 steps, compiled)
+  args:
+    optimizer: adamW
+    scheduler: cosine_warmup
+    lr: 0.0003
+    train_batch_size: 16
+    grad_accum_steps: 1
+    max_unroll_steps: 65536
+    compile_model: true
+    save_checkpoint_epochs: [0, 1, 2]
+    n_seeds: 3
+    resume_seeds: true
+    early_stopping: false
+
+trainer_deltanet_longseq_bs16:
+  class: Trainer
+  pretty_name: DeltaNet (sequences of 524,288 steps)
+  args:
+    optimizer: adamW
+    scheduler: cosine_warmup
+    lr: 0.0003
+    train_batch_size: 16
+    grad_accum_steps: 1
+    max_unroll_steps: 65536
+    save_checkpoint_epochs: [0, 1, 2]
+    n_seeds: 3
+    resume_seeds: true
+    early_stopping: false
+
 # Mamba: the recipe of the Mamba paper's synthetic tasks (Adam without weight
 # decay, learning rate 1e-3, constant, gradient clipping at 1), with early
 # stopping. Mamba's fast kernel needs the whole sequence in one call, so the
