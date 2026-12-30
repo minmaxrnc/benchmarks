@@ -97,10 +97,11 @@ paper's text and the configurations that produced its numbers.
 - **Word(S_4).** The original runs reached the 4-hour limit (MinMax(1, 4): 3 seeds; MinMax(1, 5): 2
   seeds, below the usual minimum of 3), and the evaluation of MinMax(1, 4) on sequences of 1,024,000
   steps was not run; `groups_s4` includes it.
-- **Compilation.** The groups runs are not compiled. If `compile_model` is turned on, the workaround
-  for the minmaxrnc 0.4.0 known issue (Inductor failing for neuron arrays with d > 1 in fp32
-  inference) is applied automatically: `torch._inductor.config.triton.coalesce_tiling_analysis =
-  False` (`benchmarks/utils/compile.py`).
+- **Compilation.** The groups experiments are compiled (`trainer_groups_compiled`,
+  `trainer_groups_bs8_compiled`); the paper's original group runs were not. The workaround for the
+  minmaxrnc 0.4.0 known issue (Inductor failing for neuron arrays with d > 1 in fp32 inference, as
+  in validation and evaluation) is applied automatically:
+  `torch._inductor.config.triton.coalesce_tiling_analysis = False` (`benchmarks/utils/compile.py`).
 - DeltaProduct, the other model of `tab:groups_results`, is not part of this repository.
 
 ## Long-range Sequences
