@@ -38,7 +38,7 @@ python main.py reproduce main --select main_inductionheads
 
 # only some model-trainer pairs (MODEL, or MODEL:TRAINER)
 python main.py reproduce groups --select groups_s4 --pairs 'minmax_groups__l_(1)__d_(4)'
-python main.py reproduce groups --select groups_s3 --pairs 'minmax_groups__l_(1)__d_(3):trainer_groups_bs8'
+python main.py reproduce groups --select groups_s3 --pairs 'minmax_groups__l_(1)__d_(3):trainer_groups_bs8_compiled'
 
 # the same, one runnable at a time
 python main.py generate -c configs/paper/main.yaml
@@ -127,15 +127,19 @@ families. Throughput depends on the GPU; the paper's numbers are from a single A
 
 | Experiment | Models | Trainers | Data | Protocol |
 |---|---|---|---|---|
-| `groups_s3` | MinMax(L, d) for L ∈ {1, 2}, d ∈ {3, 4, 5} | `trainer_groups` (batch 64), `trainer_groups_bs8` | 20k sequences of length 128; validation 1k × 512 | 30 epochs, patience 3, seeds 1–3 |
-| `groups_s4` | MinMax(1, d) for d ∈ {4, 5} | `trainer_groups` | 200k sequences of length 128; validation 1k × 512 | 100 epochs, early stopping off, seeds 1–3 |
+| `groups_s3` | MinMax(L, d) for L ∈ {1, 2}, d ∈ {3, 4, 5} | `trainer_groups_compiled` (batch 64), `trainer_groups_bs8_compiled` | 20k sequences of length 128; validation 1k × 512 | 30 epochs, patience 3, seeds 1–3 |
+| `groups_s4` | MinMax(1, d) for d ∈ {4, 5} | `trainer_groups_compiled` | 200k sequences of length 128; validation 1k × 512 | 100 epochs, early stopping off, seeds 1–3 |
 
 - `minmax_groups__l_{L}__d_{D}`: `d_model` 90, one array of 16 neurons of state dimension d per
   layer (`neurons: [[d, 16]]`, `scalar_neurons: 0`), `s_r_init='asymmetric'`, the package defaults
   otherwise (`output_gate=True`, `conv_type='basic'`). One-layer parameter counts: 76,166 / 90,710 /
   108,166 on Word(S_3) and 92,330 / 109,786 on Word(S_4) (d = 3 / 4 / 5), as in `tab:groups_models`.
 - `trainer_groups`: Adam with weight decay 1e-4, learning rate 1e-3 annealed to 0 with a cosine
-  schedule over the epochs.
+  schedule over the epochs. The experiments use its compiled copies (`trainer_groups_compiled`,
+  `trainer_groups_bs8_compiled`: the same recipe with `compile_model: true`, fp32), so that the
+  trained and evaluated models are the configuration whose throughput is measured compiled. The
+  paper's original group runs were not compiled; `trainer_groups` and `trainer_groups_bs8` remain
+  for that configuration.
 - Seeds: at most 3 (`ci_max_n: 3` in the protocol), which is also the number of datasets generated
   per split and of evaluation seeds. Since the confidence interval needs 3 seeds (`ci_min_n`),
   neither its early stop nor the seed-skip (`val_acc_giveup_threshold: 0.5`, no further seeds once
@@ -217,7 +221,7 @@ hosted-notebook session, and an interrupted training run restarts from its first
   with Python 3.11–3.13 (`.github/workflows/tests.yml`).
 - The minmaxrnc 0.4.0 known issue (Inductor failing for neuron arrays of state dimension d > 1 in
   fp32 inference) is worked around automatically when such a model is compiled
-  (`benchmarks/utils/compile.py`); the groups runs are not compiled by default.
+  (`benchmarks/utils/compile.py`); the groups experiments use compiled trainers.
 
 ## Comparison with the paper
 

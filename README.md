@@ -261,6 +261,7 @@ Trainers are defined in `meta/meta.trainers.yaml`. The built-in ones are:
 | `trainer_minmax_compiled_amp` | Adam | Step | 1e-3 | 64 | paper, throughput: compiled (pair with the `__amp_bf16` models) |
 | `trainer_groups` | Adam | Cosine | 1e-3 | 64 | paper, word problems |
 | `trainer_groups_bs8` | Adam | Cosine | 1e-3 | 8 | paper, word problems |
+| `trainer_groups_compiled`, `trainer_groups_bs8_compiled` | Adam | Cosine | 1e-3 | 64, 8 | word problems, compiled |
 | `trainer_minmax_longseq` | Adam | Step | 1e-3 | 64 | paper, long-range: compiled, `grad_accum_steps` 4, `max_unroll_steps` 65536, `n_seeds` 5 (pair with `minmax_s__l_{L}__amp_bf16__rec_fp32`) |
 
 Adam has weight decay 1e-4 (`meta/meta.optimizers.yaml`); Step halves the learning rate every 5 epochs; Cosine anneals it to 0 over the epochs.

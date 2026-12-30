@@ -88,8 +88,8 @@ class TestRunnables:
             made.append(_Recorder(experiments.get_models_trainers(name)))
             return made[-1]
         monkeypatch.setattr(train.experiments, 'instantiate', instantiate)
-        train.run(config={'experiments': ['groups_s3'], 'pairs': [f'{M1}:trainer_groups_bs8']})
-        assert made[0].ran_with == [{'model': M1, 'trainer': 'trainer_groups_bs8'}]
+        train.run(config={'experiments': ['groups_s3'], 'pairs': [f'{M1}:trainer_groups_bs8_compiled']})
+        assert made[0].ran_with == [{'model': M1, 'trainer': 'trainer_groups_bs8_compiled'}]
 
     def test_evaluate_runs_only_the_selected_pairs(self, monkeypatch):
         made = []
@@ -98,7 +98,7 @@ class TestRunnables:
             return made[-1]
         monkeypatch.setattr(evaluate.evaluations, 'instantiate', instantiate)
         evaluate.run(config={'evaluations': ['groups_s4'], 'pairs': [M2]})
-        assert made[0].ran_with == [{'model': M2, 'trainer': 'trainer_groups'}]
+        assert made[0].ran_with == [{'model': M2, 'trainer': 'trainer_groups_compiled'}]
 
     def test_without_pairs_everything_runs(self, monkeypatch):
         made = []

@@ -69,11 +69,11 @@ for n in (0, 1):
          ('minmax_m__l_(2)__amp_bf16', 'trainer_minmax_compiled_amp')],
         f'inductionheads_train_({n})', f'inductionheads_val_({n})', 30, {})
 EXPECTED['groups_s3'] = (
-    _groups_pairs((1, 2), (3, 4, 5), ('trainer_groups', 'trainer_groups_bs8')),
+    _groups_pairs((1, 2), (3, 4, 5), ('trainer_groups_compiled', 'trainer_groups_bs8_compiled')),
     'groupstatetracking_s3_train', 'groupstatetracking_s3_val', 30,
     {'stopper__patience': 3, 'val_acc_giveup_threshold': 0.5, 'ci_max_n': 3})
 EXPECTED['groups_s4'] = (
-    _groups_pairs((1,), (4, 5), ('trainer_groups',)),
+    _groups_pairs((1,), (4, 5), ('trainer_groups_compiled',)),
     'groupstatetracking_s4_train__large', 'groupstatetracking_s4_val', 100,
     {'stopper__enabled': False, 'val_acc_giveup_threshold': 0.5, 'ci_max_n': 3})
 EXPECTED['longrange_sequences_(1)'] = (
@@ -203,6 +203,9 @@ class TestModelRecipes:
         assert get('trainer_minmax_compiled_amp')['compile_model'] is True
         assert get('trainer_groups')['scheduler'] == 'cosine'
         assert get('trainer_groups_bs8')['train_batch_size'] == 8
+        for t in ('trainer_groups', 'trainer_groups_bs8'):
+            assert get(t + '_compiled') == {**get(t), 'compile_model': True}
+            assert 'compile_model' not in get(t)
         longseq = get('trainer_minmax_longseq')
         assert (longseq['train_batch_size'], longseq['grad_accum_steps'], longseq['max_unroll_steps'],
                 longseq['compile_model'], longseq['n_seeds']) == (64, 4, 65536, True, 5)

@@ -6,6 +6,9 @@ The long-range Sequences experiment now matches the run reported in the paper.
 
 ### Changed
 
+- Word problems on groups: the experiments now use compiled trainers (`trainer_groups_compiled`,
+  `trainer_groups_bs8_compiled`), so that training, evaluation and the throughput measurement use
+  the same configuration.
 - **`longrange_sequences_(N)`** trains `minmax_s__l_(N+1)__amp_bf16__rec_fp32`: bf16 AMP with the
   MinMax recurrence in fp32, instead of fp16. With the fp16 recurrence MinMax does not learn the task,
   because the gradients that reach the recurrence underflow (`docs/known-issues.md`). The protocol
