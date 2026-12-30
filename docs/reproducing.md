@@ -128,7 +128,7 @@ families. Throughput depends on the GPU; the paper's numbers are from a single A
 | Experiment | Models | Trainers | Data | Protocol |
 |---|---|---|---|---|
 | `groups_s3` | MinMax(L, d) for L ∈ {1, 2}, d ∈ {3, 4, 5} | `trainer_groups_compiled` (batch 64), `trainer_groups_bs8_compiled` | 20k sequences of length 128; validation 1k × 512 | 30 epochs, patience 3, seeds 1–3 |
-| `groups_s4` | MinMax(1, d) for d ∈ {4, 5} | `trainer_groups_compiled` | 200k sequences of length 128; validation 1k × 512 | 100 epochs, early stopping off, seeds 1–3 |
+| `groups_s4` | MinMax(1, d) for d ∈ {4, 5} | `trainer_groups_compiled` | 200k sequences of length 128; validation 1k × 512 | 100 epochs, early stopping off, seeds 1–10 (evaluation: seeds 1–3) |
 
 - `minmax_groups__l_{L}__d_{D}`: `d_model` 90, one array of 16 neurons of state dimension d per
   layer (`neurons: [[d, 16]]`, `scalar_neurons: 0`), `s_r_init='asymmetric'`, the package defaults
@@ -136,15 +136,22 @@ families. Throughput depends on the GPU; the paper's numbers are from a single A
   108,166 on Word(S_3) and 92,330 / 109,786 on Word(S_4) (d = 3 / 4 / 5), as in `tab:groups_models`.
 - `trainer_groups`: Adam with weight decay 1e-4, learning rate 1e-3 annealed to 0 with a cosine
   schedule over the epochs. The experiments use its compiled copies (`trainer_groups_compiled`,
-  `trainer_groups_bs8_compiled`: the same recipe with `compile_model: true`, fp32), so that the
-  trained and evaluated models are the configuration whose throughput is measured compiled. The
+  `trainer_groups_bs8_compiled`: the same recipe with `compile_model: true`, fp32, and
+  `resume_seeds: true`, so that a pair continues from its last finished seed in a new session), so
+  that the trained and evaluated models are the configuration whose throughput is measured compiled. The
   paper's original group runs were not compiled; `trainer_groups` and `trainer_groups_bs8` remain
   for that configuration.
-- Seeds: at most 3 (`ci_max_n: 3` in the protocol), which is also the number of datasets generated
-  per split and of evaluation seeds. Since the confidence interval needs 3 seeds (`ci_min_n`),
-  neither its early stop nor the seed-skip (`val_acc_giveup_threshold: 0.5`, no further seeds once
-  the upper bound of the 99% CI of the validation accuracy is below 50%) ends a run before seed 3.
-  The 4-hour limit is checked before a new seed, so Word(S_4) may end with fewer than 3 seeds.
+- Seeds, Word(S_3): at most 3 (`ci_max_n: 3` in the protocol), which is also the number of datasets
+  generated per split and of evaluation seeds. Since the confidence interval needs 3 seeds
+  (`ci_min_n`), neither its early stop nor the seed-skip (`val_acc_giveup_threshold: 0.5`, no
+  further seeds once the upper bound of the 99% CI of the validation accuracy is below 50%) ends a
+  run before seed 3. The 4-hour limit is checked before a new seed.
+- Seeds, Word(S_4): exactly 10 (`ci_min_n: 10`, `ci_max_n: 10`, so neither stop applies), with
+  18-hour limits; 10 training and validation datasets are generated. Whether a seed leaves the
+  plateau near chance accuracy is a matter of chance: the same seed can end differently compiled
+  and uncompiled, since GPU rounding differs. Report the fraction of seeds that learn the task
+  and the best seed. The evaluation (`protocol:` of the `groups_s4` evaluation) keeps 3 seeds and
+  3 evaluation datasets, for the best of the 10 trained models.
 - Labels: γ_t = γ_{t−1} ∘ σ_t = σ_1 ∘ … ∘ σ_t, with (p ∘ q)(i) = p(q(i))
   (`benchmarks/datasets/groupstatetracking.py`, tested in `tests/test_groupstatetracking.py`).
 - Evaluation on 1,000 sequences of 1,024,000 steps; every step is labelled.
@@ -207,7 +214,7 @@ paper). Dataset generation is not included.
 |---|---|---|---|
 | `main` (eager) | about 31 h (Latching 10 h, Sequences 8 h, InductionHeads 13 h) | about 30 h (Sequences 17 h: it grows with the number of layers) | original runs with the earlier implementation |
 | `throughput` (compiled + AMP) | about 4.6 h | about 4.9 h | 17 runs |
-| `groups` | about 9 h (Word(S_3)) + about 11 h (Word(S_4), time-limited) | about 5 h (Word(S_3)); Word(S_4) not run originally | |
+| `groups` | about 9 h (Word(S_3)) + about 11 h (Word(S_4), time-limited; 10 compiled seeds: about 10 h for d = 4, 13 h for d = 5, estimated) | about 5 h (Word(S_3)); Word(S_4) not run originally | |
 | `longrange` | about 15 h (5 seeds of 2.6–3.6 h on an A100 40 GB) | not run originally (at least about 1 h, estimated) | the fp16-recurrence run of v0.2.0 took about 14 h and reached its time limit after 3 seeds |
 
 Disk: each evaluation dataset seed holds 1,000 × 1,024,000 tokens; the long-range training and

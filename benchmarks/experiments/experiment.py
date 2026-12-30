@@ -93,9 +93,13 @@ class Experiment:
                 best_model_path = best_model_path
             )
 
-            trainer.fit()
+            finished = trainer.fit()
 
         timer.stop()
+        if finished is False:
+            # Not every seed is done yet (the trainer's resume_seeds): leave the
+            # pair unmarked, so that the next run continues it.
+            return
         write_completed(self.name, model_name, trainer_name, timer.get_elapsed())
 
 

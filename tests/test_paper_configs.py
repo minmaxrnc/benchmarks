@@ -75,7 +75,9 @@ EXPECTED['groups_s3'] = (
 EXPECTED['groups_s4'] = (
     _groups_pairs((1,), (4, 5), ('trainer_groups_compiled',)),
     'groupstatetracking_s4_train__large', 'groupstatetracking_s4_val', 100,
-    {'stopper__enabled': False, 'val_acc_giveup_threshold': 0.5, 'ci_max_n': 3})
+    {'stopper__enabled': False, 'val_acc_giveup_threshold': 0.5, 'ci_min_n': 10, 'ci_max_n': 10,
+     'max_train_runtime': 64800, 'max_train_runtime__per_params': 64800,
+     'max_train_runtime__per_seed': 64800})
 EXPECTED['longrange_sequences_(1)'] = (
     [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq')],
     'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)
@@ -176,6 +178,16 @@ class TestExperimentResolution:
         assert args['dataset'] == EVALUATION_DATASET[family].format(n)
         assert datasets.get_length(args['dataset']) == 1_024_000
 
+    def test_groups_s4_trains_10_seeds_and_evaluates_3(self):
+        # 10 training seeds, without an early end (ci_min_n = ci_max_n); the
+        # evaluation, and the evaluation datasets generated for it, keep 3.
+        train = experiments.get_protocol('groups_s4')
+        assert (train['ci_min_n'], train['ci_max_n']) == (10, 10)
+        evaluation = train | dict(evaluations.get_meta('groups_s4')['args']['protocol'])
+        assert (evaluation['ci_min_n'], evaluation['ci_max_n']) == (3, 3)
+        assert 'protocol' not in evaluations.get_meta('groups_s3')['args']
+        assert experiments.get_protocol('groups_s3')['ci_max_n'] == 3
+
 
 class TestModelRecipes:
 
@@ -204,7 +216,7 @@ class TestModelRecipes:
         assert get('trainer_groups')['scheduler'] == 'cosine'
         assert get('trainer_groups_bs8')['train_batch_size'] == 8
         for t in ('trainer_groups', 'trainer_groups_bs8'):
-            assert get(t + '_compiled') == {**get(t), 'compile_model': True}
+            assert get(t + '_compiled') == {**get(t), 'compile_model': True, 'resume_seeds': True}
             assert 'compile_model' not in get(t)
         longseq = get('trainer_minmax_longseq')
         assert (longseq['train_batch_size'], longseq['grad_accum_steps'], longseq['max_unroll_steps'],

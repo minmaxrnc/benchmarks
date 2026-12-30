@@ -89,7 +89,19 @@ class Trainer:
         # time limit still applies), so that every seed counts, e.g. towards
         # the fraction of seeds that learn a task. None: the confidence-interval
         # protocol (between ci_min_n and ci_max_n seeds).
-        n_seeds:          Optional[int] = None
+        n_seeds:          Optional[int] = None,
+        # Save each finished seed's result and weights
+        # (seed_result__<params>__seed_<s>.json, seed_model__<params>__seed_<s>.pt)
+        # and load the seeds already saved instead of training them again, so
+        # that a run can be spread over several sessions. A run stopped before
+        # its last seed (time limit, or an interrupted session) is not marked
+        # complete, and the next call continues with the next seed; a seed
+        # interrupted mid-training restarts.
+        resume_seeds:     bool = False,
+        # Early stopping for this trainer only: None: meta.config.yaml's
+        # stopper__enabled decides (as overridden by the experiment's protocol);
+        # False: every seed runs all the epochs of the experiment.
+        early_stopping:   Optional[bool] = None
     ):
 
         self.ci            = ConfidenceIntervals()
@@ -142,6 +154,10 @@ class Trainer:
         if n_seeds is not None and (not isinstance(n_seeds, int) or n_seeds < 1):
             raise ValueError(f"n_seeds must be a positive integer or None, got {n_seeds!r}")
         self.n_seeds                = n_seeds
+        self.resume_seeds           = bool(resume_seeds)
+        self.early_stopping         = early_stopping
+        self._incomplete            = False
+        self._seeds_done            = 0
 
         if type(scheduler) == list:
             self.scheduler = scheduler
@@ -186,6 +202,8 @@ class Trainer:
                                                                         timer,
                                                                         delta
                                                                         )
+            if self._incomplete:
+                break
 
             if val_acc > val_acc__best or (val_acc == val_acc__best and val_loss < val_loss__best):
                 val_acc__best          = val_acc
@@ -210,6 +228,12 @@ class Trainer:
                 break
 
         timer.stop()
+
+        if self._incomplete:
+            n_total = self.n_seeds if self.n_seeds is not None else self.ci_max_n
+            print(f"\nNot finished: {self._seeds_done} of {n_total} seeds done. "
+                  "Run again (e.g. in a new session) to continue with the next seed.")
+            return False
 
         torch.save(best_model_dict, self.best_model_path)
 
@@ -278,21 +302,36 @@ class Trainer:
         val_loss__history = []
 
 
-        for seed in Seeds(self.n_seeds if self.n_seeds is not None else self.ci_max_n):
-            print(
-                f"\n\n# Training with",
-                f"lr={lr}, batch_size={train_batch_size}, optimizer={optimizer},",
-                f"scheduler={scheduler}, seed={seed}\n"
-            )
+        n_seeds_total = self.n_seeds if self.n_seeds is not None else self.ci_max_n
+        params_key = self._params_key(lr, train_batch_size, optimizer, scheduler)
+        seeds_done = 0
+        stopped_early = False   # by the confidence-interval rules, not by the time limit
+        for seed in Seeds(n_seeds_total):
+            cached = self._load_seed_result(params_key, seed) if self.resume_seeds else None
+            if cached is not None:
+                print(f"\n\n# Loading saved result for seed={seed}: "
+                      f"val_loss={format_loss(cached[1])} val_acc={format_accuracy(cached[0])}")
+                val_acc, val_loss, train_acc, model_dict = cached
+                timer.add(0)   # marks the timer started (it is otherwise started by _fit)
+            else:
+                print(
+                    f"\n\n# Training with",
+                    f"lr={lr}, batch_size={train_batch_size}, optimizer={optimizer},",
+                    f"scheduler={scheduler}, seed={seed}\n"
+                )
 
-            val_acc, val_loss, train_acc, model_dict = self._fit(
-                seed,
-                lr,
-                train_batch_size,
-                optimizer,
-                scheduler,
-                timer
-            )
+                val_acc, val_loss, train_acc, model_dict = self._fit(
+                    seed,
+                    lr,
+                    train_batch_size,
+                    optimizer,
+                    scheduler,
+                    timer
+                )
+                if self.resume_seeds:
+                    self._write_seed_result(params_key, seed, val_acc, val_loss, train_acc, model_dict)
+            seeds_done += 1
+            self._seeds_done = seeds_done
             val_acc__history.append(val_acc)
             val_loss__history.append(val_loss)
 
@@ -341,6 +380,7 @@ class Trainer:
                         f"No more seeds will be tried since no better model will be found",
                         f"with confidence {self.ci_confidence}"
                     )
+                    stopped_early = True
                     break
                 elif self._give_up(val_acc__high):
                     print(
@@ -349,11 +389,18 @@ class Trainer:
                         f"{format_accuracy(self.val_acc_giveup_threshold)}",
                         f"with confidence {self.ci_confidence}"
                     )
+                    stopped_early = True
                     break
             if timer.is_over_limit():
                 break
 
         timer.stop()
+
+        if self.resume_seeds and not stopped_early and seeds_done < n_seeds_total:
+            # Stopped before the last seed by the time limit: leave the run
+            # unfinished, so that the next call continues from the saved seeds.
+            self._incomplete = True
+            return val_acc__best, val_loss__best, train_acc__best, None
 
         def __na_non(x): return 'n/a' if x is None else x
         def __na_neg(x): return 'n/a' if x < 0 else x
@@ -483,6 +530,8 @@ class Trainer:
             best_model_state_dict = None
 
             stopper = stoppers.instantiate('emastopper')
+            if self.early_stopping is not None:
+                stopper.enabled = bool(self.early_stopping)
 
             timer = Timer(parent_timer, max_time = self.max_time_per_seed)
             timer.start()
@@ -858,7 +907,7 @@ class Trainer:
             'device':           str(device),
             'gpu':              torch.cuda.get_device_name() if torch.cuda.is_available() else None,
         }
-        for pkg in ('minmaxrnc', 'numpy', 'triton'):
+        for pkg in ('minmaxrnc', 'numpy', 'triton', 'flash-linear-attention', 'fla-core', 'mamba-ssm', 'transformers'):
             try:
                 info[pkg] = metadata.version(pkg)
             except Exception:
@@ -1072,6 +1121,38 @@ class Trainer:
         )
         with open(filename, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+    @staticmethod
+    def _params_key(lr, batch_size, optimizer_name, scheduler_name):
+        param_names  = ['lr', 'bs', 'opt', 'sc']
+        param_values = [lr, batch_size, optimizer_name, scheduler_name]
+        return '__'.join(n + '_' + str(v) for n, v in zip(param_names, param_values))
+
+
+    def _seed_paths(self, params_key, seed):
+        stem = f'{params_key}__seed_{seed}'
+        return (os.path.join(self.csv_log_path, f'seed_result__{stem}.json'),
+                os.path.join(self.csv_log_path, f'seed_model__{stem}.pt'))
+
+
+    def _write_seed_result(self, params_key, seed, val_acc, val_loss, train_acc, model_dict):
+        path, model_path = self._seed_paths(params_key, seed)
+        torch.save(model_dict, model_path + '.tmp')
+        os.replace(model_path + '.tmp', model_path)
+        data = {'seed': seed, 'val_acc': val_acc, 'val_loss': val_loss, 'train_acc': train_acc}
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(path + '.tmp', path)   # written last: marks the seed as done
+
+
+    def _load_seed_result(self, params_key, seed):
+        path, model_path = self._seed_paths(params_key, seed)
+        if not os.path.exists(path) or not os.path.exists(model_path):
+            return None
+        with open(path) as f:
+            data = json.load(f)
+        return data['val_acc'], data['val_loss'], data['train_acc'], torch.load(model_path, map_location='cpu')
 
 
     def _load_per_params(self, lr, batch_size, optimizer_name, scheduler_name):

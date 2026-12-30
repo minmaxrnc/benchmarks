@@ -86,12 +86,17 @@
     metric: ChunkedTokenAccuracy
     dataset: groupstatetracking_s3_evaluation
 
+# The best of the 10 training seeds, evaluated on 3 evaluation seeds (3
+# datasets of 1,000 x 1,024,000 steps), as for groups_s3.
 'groups_s4':
   class: Evaluation
   args:
     experiment: groups_s4
     metric: ChunkedTokenAccuracy
     dataset: groupstatetracking_s4_evaluation
+    protocol:
+      ci_min_n: 3
+      ci_max_n: 3
 
 'longrange_sequences_{N:int}':
   class: Evaluation

@@ -93,7 +93,9 @@ trainer_groups_bs8:
 
 # The same two recipes compiled (torch.compile, fp32), for training (and
 # evaluating) the same configuration whose throughput is measured compiled.
-# The groups experiments use these.
+# The groups experiments use these. resume_seeds: each finished seed is saved,
+# so that a pair (10 seeds of about an hour on Word(S_4)) can be spread over
+# several sessions.
 trainer_groups_compiled:
   class: Trainer
   pretty_name: Groups (compiled)
@@ -103,6 +105,7 @@ trainer_groups_compiled:
     lr: 0.001
     train_batch_size: 64
     compile_model: true
+    resume_seeds: true
 
 trainer_groups_bs8_compiled:
   class: Trainer
@@ -113,6 +116,7 @@ trainer_groups_bs8_compiled:
     lr: 0.001
     train_batch_size: 8
     compile_model: true
+    resume_seeds: true
 
 # Long-range Sequences (training length 131,072): the trainer_minmax recipe,
 # compiled, with 4 micro-batches of 16 sequences and a forward pass in chunks

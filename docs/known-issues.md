@@ -97,6 +97,11 @@ paper's text and the configurations that produced its numbers.
 - **Word(S_4).** The original runs reached the 4-hour limit (MinMax(1, 4): 3 seeds; MinMax(1, 5): 2
   seeds, below the usual minimum of 3), and the evaluation of MinMax(1, 4) on sequences of 1,024,000
   steps was not run; `groups_s4` includes it.
+- **Word(S_4) depends on the seed.** In a fresh run, MinMax(1, 5) learned Word(S_4) perfectly
+  (100% accuracy over 1,024,000 steps) with one of two seeds, while the other stayed at chance;
+  MinMax(1, 4) reached about 26% validation accuracy with one seed and about 5.5% with another.
+  The same seed of MinMax(1, 4) reached 26% uncompiled and 5.5% compiled. `groups_s4` therefore
+  trains 10 seeds: report how many learn the task.
 - **Compilation.** The groups experiments are compiled (`trainer_groups_compiled`,
   `trainer_groups_bs8_compiled`); the paper's original group runs were not. The workaround for the
   minmaxrnc 0.4.0 known issue (Inductor failing for neuron arrays with d > 1 in fp32 inference, as

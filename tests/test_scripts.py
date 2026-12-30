@@ -247,6 +247,19 @@ class TestGenerateWithConfig:
         assert by_dataset['latching_train_(1)'] == [(s, 10) for s in range(1, 11)]
         assert 'latching_evaluation_(1)' not in by_dataset
 
+    def test_groups_s4_generates_10_training_and_3_evaluation_seeds(self, monkeypatch):
+        record = []
+        monkeypatch.setattr(generate.datasets, 'preinstantiate',
+                            lambda name, seed: _FakeDataset(record, name, seed))
+        monkeypatch.setattr(generate.datasets, 'repr', lambda d, s: 'fake')
+        generate.run(config={'experiments': ['groups_s4'], 'evaluations': ['groups_s4']})
+        seeds = {}
+        for name, seed, _ in record:
+            seeds.setdefault(name, []).append(seed)
+        assert seeds['groupstatetracking_s4_train__large'] == list(range(1, 11))
+        assert seeds['groupstatetracking_s4_val'] == list(range(1, 11))
+        assert seeds['groupstatetracking_s4_evaluation'] == [1, 2, 3]
+
 
 class TestReproduceDriver:
 

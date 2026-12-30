@@ -18,9 +18,16 @@ The long-range Sequences experiment now matches the run reported in the paper.
 - **`scripts/gradient_probe.py`** probes the fp32-recurrence model, and reads the prediction one step
   after the completing token, at the last step (trained MinMax switches its output one step after
   it). `probe_ratio.csv` has a new `readout` column.
-- **`groups_s3`, `groups_s4`**: at most 3 seeds (`ci_max_n: 3`, was 10). This also limits the
-  generated datasets and the evaluation seeds to 3 per split: 3 evaluation datasets of 1,000 ×
-  1,024,000 steps per group instead of 10.
+- **`groups_s4`**: exactly 10 training seeds (`ci_min_n: 10`, `ci_max_n: 10`) with 18-hour time
+  limits, since whether a seed learns Word(S_4) is a matter of chance; its evaluation keeps 3 seeds
+  (a `protocol:` block in the evaluation).
+- **Trainer argument `resume_seeds`**: save each seed as it finishes and load the saved ones, so
+  that a pair can be spread over several sessions; a run stopped by the time limit before its last
+  seed stays unfinished. `trainer_groups_compiled` and `trainer_groups_bs8_compiled` set it. Also
+  `early_stopping`, a per-trainer override of `stopper__enabled`.
+- **`groups_s3`**: at most 3 seeds (`ci_max_n: 3`, was 10). This also limits the generated datasets
+  and the evaluation seeds to 3 per split. Both groups keep 3 evaluation datasets of 1,000 ×
+  1,024,000 steps instead of 10 (`groups_s4`: see above).
 - **`scripts/sequences_gap_stats.py`** calls the statistics *range* and *retention*, as the paper does
   (JSON keys `range` and `retention`, were `event_gap` and `retention_span`).
 
