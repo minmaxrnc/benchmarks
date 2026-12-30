@@ -45,9 +45,32 @@ def apply_inductor_config(overrides):
     return applied
 
 
+# Recompilations allowed per function before Dynamo falls back to eager. The
+# default (8) is shared by every model of one process: models of one class run
+# the same forward(), so successive pairs, seeds and input shapes add up and,
+# past the limit, later models would silently run uncompiled.
+RECOMPILE_LIMIT = 64
+
+
+def prepare_dynamo():
+    """Start each model from a clean Dynamo cache, with a higher recompile limit.
+
+    torch._dynamo.reset() drops the graphs of models compiled earlier in this
+    process (compile_model is called for a new model, which replaces them); the
+    limit covers the shapes of one model (training, last partial batch,
+    validation, evaluation chunks)."""
+    import torch._dynamo
+    torch._dynamo.reset()
+    for name in ('recompile_limit', 'cache_size_limit'):
+        if hasattr(torch._dynamo.config, name):
+            setattr(torch._dynamo.config, name, max(getattr(torch._dynamo.config, name), RECOMPILE_LIMIT))
+
+
 def compile_model(model):
-    """torch.compile(model), after applying model.inductor_config() if any."""
+    """torch.compile(model), after applying model.inductor_config() if any, from
+    a clean Dynamo cache (prepare_dynamo)."""
     get_overrides = getattr(model, 'inductor_config', None)
     if callable(get_overrides):
         apply_inductor_config(get_overrides())
+    prepare_dynamo()
     return torch.compile(model)
