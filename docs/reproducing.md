@@ -10,6 +10,7 @@ paper's appendices on the synthetic benchmarks, with the `minmaxrnc` package (`m
 | `groups` | `tab:groups_results`, `fig:groups_eval` (`tab:groups_models` for the parameter counts) | `configs/paper/groups.yaml` | `groups_s3`, `groups_s4` |
 | `longrange` | `tab:longrange_results`, `tab:longrange_stats`, the majority-class baseline, the gradient probe | `configs/paper/longrange.yaml` | `longrange_sequences_(1)` |
 | `longrange_full` | the full re-run of the long-range Sequences: MinMax with its recipe in two precisions and with DeltaNet's recipe, DeltaNet and Mamba | `configs/paper/longrange_full.yaml` | `longrange_full_sequences_(1)` |
+| `longrange_balanced` | the full re-run with balanced training labels (`p_set` = 8e-5): MinMax with its recipe, DeltaNet and Mamba | `configs/paper/longrange_balanced.yaml` | `longrange_balanced_sequences_(1)` |
 
 Not part of this version:
 
@@ -224,6 +225,27 @@ python main.py reproduce longrange_full --pairs 'minmax_s__l_(2)__amp_bf16__rec_
 mamba-ssm and causal-conv1d compile their CUDA kernels unless a prebuilt wheel matches the
 installed torch: their GitHub releases have wheels for some torch versions only (with CUDA 13, up to
 torch 2.10).
+
+### Balanced training labels (`longrange_balanced`)
+
+`longrange_balanced_sequences_(1)` is `longrange_full_sequences_(1)` with other training and
+validation datasets, `sequences_grad_balanced_{train,val}_(1)`: the same sizes and lengths, with
+`p_set` = 8e-5 instead of 2^-16. Its evaluation dataset is that of the full re-run.
+
+- Why: a training sequence of 131,072 steps with `p_set` = 2^-16 holds about 2 relevant tokens, so
+  it almost never completes both patterns. The label "both completed" covers 0.1% of the training
+  steps, but about 18% of the steps of the evaluation dataset (1,024,000 steps at `p_set` = 1e-5,
+  about 10 relevant tokens). With `p_set` = 8e-5 a training sequence holds about 10 relevant tokens
+  and the label covers about 19% of the training steps. The median gap between the two tokens of a
+  completed pattern drops from about 36,000 to about 27,000 steps.
+- Pairs: `minmax_s__l_(2)__amp_bf16__rec_fp32` with `trainer_minmax_longseq_noes`,
+  `deltanet_small__l_(2)` with `trainer_deltanet_longseq` and `mamba_small__l_(2)` with
+  `trainer_mamba_longseq`, 5 seeds each, with the protocol of the full re-run.
+
+```bash
+python main.py reproduce longrange_balanced --pairs 'minmax_s__l_(2)__amp_bf16__rec_fp32'
+python main.py reproduce longrange_balanced --pairs 'deltanet_small__l_(2)'
+```
 
 ## Where the numbers are
 

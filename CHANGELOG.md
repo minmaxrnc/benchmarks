@@ -23,6 +23,10 @@ The long-range Sequences experiment now matches the run reported in the paper.
 
 ### Added
 
+- **Family `longrange_balanced`** (`longrange_balanced_sequences_(1)`): the full re-run of the
+  long-range Sequences with training and validation datasets at `p_set` = 8e-5
+  (`sequences_grad_balanced_{train,val}_(1)`), so that the label combinations of the evaluation
+  dataset also occur in training. MinMax with its recipe, DeltaNet and Mamba.
 - **Model** `minmax_s__l_{L}__amp_bf16__rec_fp32`. `minmax_s__l_{L}__amp_bf16__rec_fp16` stays
   defined, for reference.
 - **Trainer argument `n_seeds`**: train exactly this many seeds, without the early stop on the
