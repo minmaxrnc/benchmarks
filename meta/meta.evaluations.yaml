@@ -173,3 +173,6 @@ longrange_sequences_(1):
 longrange_full_sequences_(1):
   enabled: true
   from_template: true
+longrange_balanced_sequences_(1):
+  enabled: true
+  from_template: true

@@ -86,6 +86,11 @@ EXPECTED['longrange_full_sequences_(1)'] = (
      ('deltanet_small__l_(2)', 'trainer_deltanet_longseq'),
      ('mamba_small__l_(2)', 'trainer_mamba_longseq')],
     'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)
+EXPECTED['longrange_balanced_sequences_(1)'] = (
+    [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq_noes'),
+     ('deltanet_small__l_(2)', 'trainer_deltanet_longseq'),
+     ('mamba_small__l_(2)', 'trainer_mamba_longseq')],
+    'sequences_grad_balanced_train_(1)', 'sequences_grad_balanced_val_(1)', 30, LONGRANGE_PROTOCOL)
 
 # Comparison models: their classes register only where their packages
 # (fla, mamba-ssm) import, so they are not built here.
@@ -102,6 +107,7 @@ EVALUATION_DATASET = {
     'groups_s4': 'groupstatetracking_s4_evaluation',
     'longrange_sequences': 'sequences_grad_evaluation_({})',
     'longrange_full_sequences': 'sequences_grad_evaluation_({})',
+    'longrange_balanced_sequences': 'sequences_grad_evaluation_({})',
 }
 
 
@@ -125,8 +131,8 @@ def _pairs(experiment):
 class TestPaperConfigFiles:
 
     def test_families(self):
-        assert sorted(CONFIGS) == ['groups', 'longrange', 'longrange_full', 'main', 'throughput']
-        assert reproduce.families() == ['groups', 'longrange', 'longrange_full', 'main', 'throughput']
+        assert sorted(CONFIGS) == ['groups', 'longrange', 'longrange_balanced', 'longrange_full', 'main', 'throughput']
+        assert reproduce.families() == ['groups', 'longrange', 'longrange_balanced', 'longrange_full', 'main', 'throughput']
 
     def test_every_paper_experiment_is_listed_once(self):
         assert sorted(ALL_EXPERIMENTS) == sorted(EXPECTED)
@@ -176,7 +182,8 @@ class TestExperimentResolution:
         for model, trainer in _pairs(name):
             cls = models.get_meta(model)['class']
             assert cls in {'MinMaxRNC_LM'} | COMPARISON_CLASSES
-            assert (cls != 'MinMaxRNC_LM') <= (name == 'longrange_full_sequences_(1)')
+            assert (cls != 'MinMaxRNC_LM') <= (name in ('longrange_full_sequences_(1)',
+                                                        'longrange_balanced_sequences_(1)'))
             targs = trainers.get_meta(trainer)['args']
             assert optimizers.get_meta(targs['optimizer'])
             assert schedulers.get_meta(targs['scheduler'])
@@ -248,6 +255,12 @@ class TestModelRecipes:
             assert (t['n_seeds'], t['resume_seeds'], t['save_checkpoint_epochs']) == (5, True, [0, 1, 2])
         assert optimizers.get_meta('adam_nodecay')['args'] == {}
         assert schedulers.get_meta('cosine_warmup')['args'] == {'warmup_fraction': 0.1, 'min_lr_ratio': 0.1}
+
+    def test_longrange_balanced_datasets_differ_only_in_p_set(self):
+        for kind in ('train', 'val'):
+            base = datasets.get_meta(f'sequences_grad_{kind}_(1)')['args']
+            balanced = datasets.get_meta(f'sequences_grad_balanced_{kind}_(1)')['args']
+            assert balanced == base | {'p_set': 8.0e-5}
 
 
 def _n_params(model, trainable_only=True):

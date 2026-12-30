@@ -106,3 +106,10 @@
     experiment: longrange_full_sequences_({N})
     metric: ChunkedTokenAccuracy
     dataset: sequences_grad_evaluation_({N})
+
+'longrange_balanced_sequences_{N:int}':
+  class: Evaluation
+  args:
+    experiment: longrange_balanced_sequences_({N})
+    metric: ChunkedTokenAccuracy
+    dataset: sequences_grad_evaluation_({N})

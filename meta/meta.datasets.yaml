@@ -564,6 +564,39 @@ sequences_grad_val_(1):
     n_other_tokens: 10
     p_set: 1.5259e-5
     p_reset: 0.0
+# Balanced-label variant: p_set = 8e-5, about ten relevant tokens per training
+# sequence, as many as an evaluation sequence of 1,024,000 steps holds at
+# p_set = 1e-5. With p_set = 2^-16 almost no training sequence completes both
+# patterns (the label 'both completed' covers 0.1% of training steps against
+# about 18% of evaluation steps); here it covers about 19% of training steps.
+sequences_grad_balanced_train_(1):
+  class: Sequences
+  args:
+    kind: train
+    size: 20000
+    length:
+      - 131072
+      - 131072
+    n_ordered_seq: 2
+    n_distinct_seqs: 2
+    multiplicity: 2
+    n_other_tokens: 10
+    p_set: 8.0e-5
+    p_reset: 0.0
+sequences_grad_balanced_val_(1):
+  class: Sequences
+  args:
+    kind: val
+    size: 1000
+    length:
+      - 131072
+      - 131072
+    n_ordered_seq: 2
+    n_distinct_seqs: 2
+    multiplicity: 2
+    n_other_tokens: 10
+    p_set: 8.0e-5
+    p_reset: 0.0
 sequences_grad_evaluation_(1):
   class: Sequences
   args:

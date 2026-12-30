@@ -320,3 +320,32 @@
         trainer: trainer_deltanet_longseq
       - model: mamba_small__l_({N}+1)
         trainer: trainer_mamba_longseq
+
+# Balanced-label variant of the full re-run: training and validation sequences
+# with p_set = 8e-5 (sequences_grad_balanced_*), so that the combinations of
+# completed patterns that the evaluation dataset asks for also occur in
+# training; the evaluation dataset is that of longrange_full_sequences_(N).
+# MinMax with its recipe (bf16 with an fp32 recurrence, no early stopping),
+# DeltaNet and Mamba, 5 seeds each, with the protocol of the full re-run.
+'longrange_balanced_sequences_{N:int}':
+  class: Experiment
+  args:
+    epochs: 30
+    train_dataset: sequences_grad_balanced_train_({N})
+    val_dataset: sequences_grad_balanced_val_({N})
+    loss: CrossEntropyLoss
+    metric: TokenAccuracy
+    protocol:
+      ci_max_n: 5
+      stopper__patience: 3
+      max_train_runtime: 86400
+      max_train_runtime__per_params: 86400
+      max_train_runtime__per_seed: 86400
+      eval_max_batch_size: 256
+    models_trainers:
+      - model: minmax_s__l_({N}+1)__amp_bf16__rec_fp32
+        trainer: trainer_minmax_longseq_noes
+      - model: deltanet_small__l_({N}+1)
+        trainer: trainer_deltanet_longseq
+      - model: mamba_small__l_({N}+1)
+        trainer: trainer_mamba_longseq
