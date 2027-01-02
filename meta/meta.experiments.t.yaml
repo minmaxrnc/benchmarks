@@ -272,6 +272,69 @@
       - model: minmax_groups__l_(1)__d_(5)
         trainer: trainer_groups_compiled
 
+# Word(S_3) and Word(S_4) with 8x the training sequences (groups_large family).
+# With 20k sequences, MinMax(1, 3) at batch size 64 stays near chance in every
+# seed; with 160k it can learn the task within one epoch, so the number of
+# distinct training sequences matters, not only the number of updates.
+#
+# Word(S_3): the six MinMax(L, d) of groups_s3 at batch size 64, 160k training
+# sequences, 30 epochs, early stopping disabled (a seed can leave the plateau
+# near chance late), exactly 3 seeds, 18-hour time limits.
+'groups_s3_large':
+  class: Experiment
+  args:
+    epochs: 30
+    train_dataset: groupstatetracking_s3_train__160k
+    val_dataset: groupstatetracking_s3_val
+    loss: CrossEntropyLoss
+    metric: TokenAccuracy
+    protocol:
+      stopper__enabled: false
+      val_acc_giveup_threshold: 0.5
+      ci_min_n: 3
+      ci_max_n: 3
+      max_train_runtime: 64800
+      max_train_runtime__per_params: 64800
+      max_train_runtime__per_seed: 64800
+    models_trainers:
+      - model: minmax_groups__l_(1)__d_(3)
+        trainer: trainer_groups_compiled
+      - model: minmax_groups__l_(1)__d_(4)
+        trainer: trainer_groups_compiled
+      - model: minmax_groups__l_(1)__d_(5)
+        trainer: trainer_groups_compiled
+      - model: minmax_groups__l_(2)__d_(3)
+        trainer: trainer_groups_compiled
+      - model: minmax_groups__l_(2)__d_(4)
+        trainer: trainer_groups_compiled
+      - model: minmax_groups__l_(2)__d_(5)
+        trainer: trainer_groups_compiled
+
+# Word(S_4): as groups_s4, with 1.6M training sequences and 13 epochs, so about
+# as many updates as groups_s4 (325k against 312.5k) and the same compute:
+# only the number of distinct training sequences changes. Exactly 10 seeds.
+'groups_s4_large':
+  class: Experiment
+  args:
+    epochs: 13
+    train_dataset: groupstatetracking_s4_train__1600k
+    val_dataset: groupstatetracking_s4_val
+    loss: CrossEntropyLoss
+    metric: TokenAccuracy
+    protocol:
+      stopper__enabled: false
+      val_acc_giveup_threshold: 0.5
+      ci_min_n: 10
+      ci_max_n: 10
+      max_train_runtime: 64800
+      max_train_runtime__per_params: 64800
+      max_train_runtime__per_seed: 64800
+    models_trainers:
+      - model: minmax_groups__l_(1)__d_(4)
+        trainer: trainer_groups_compiled
+      - model: minmax_groups__l_(1)__d_(5)
+        trainer: trainer_groups_compiled
+
 # Long-range Sequences(2) (tab:longrange_results): training and validation
 # length 131,072. Early stopping with patience 3, exactly 5 seeds (the
 # trainer's n_seeds), 24-hour time limits, evaluation batches of at most 256

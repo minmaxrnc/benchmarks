@@ -98,6 +98,24 @@
       ci_min_n: 3
       ci_max_n: 3
 
+# groups_large: the same evaluation datasets and seeds as groups_s3 / groups_s4.
+'groups_s3_large':
+  class: Evaluation
+  args:
+    experiment: groups_s3_large
+    metric: ChunkedTokenAccuracy
+    dataset: groupstatetracking_s3_evaluation
+
+'groups_s4_large':
+  class: Evaluation
+  args:
+    experiment: groups_s4_large
+    metric: ChunkedTokenAccuracy
+    dataset: groupstatetracking_s4_evaluation
+    protocol:
+      ci_min_n: 3
+      ci_max_n: 3
+
 'longrange_sequences_{N:int}':
   class: Evaluation
   args:

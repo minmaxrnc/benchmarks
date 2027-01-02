@@ -167,6 +167,12 @@ groups_s3:
 groups_s4:
   enabled: true
   from_template: true
+groups_s3_large:
+  enabled: true
+  from_template: true
+groups_s4_large:
+  enabled: true
+  from_template: true
 longrange_sequences_(1):
   enabled: true
   from_template: true

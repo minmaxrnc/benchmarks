@@ -78,6 +78,18 @@ EXPECTED['groups_s4'] = (
     {'stopper__enabled': False, 'val_acc_giveup_threshold': 0.5, 'ci_min_n': 10, 'ci_max_n': 10,
      'max_train_runtime': 64800, 'max_train_runtime__per_params': 64800,
      'max_train_runtime__per_seed': 64800})
+EXPECTED['groups_s3_large'] = (
+    _groups_pairs((1, 2), (3, 4, 5), ('trainer_groups_compiled',)),
+    'groupstatetracking_s3_train__160k', 'groupstatetracking_s3_val', 30,
+    {'stopper__enabled': False, 'val_acc_giveup_threshold': 0.5, 'ci_min_n': 3, 'ci_max_n': 3,
+     'max_train_runtime': 64800, 'max_train_runtime__per_params': 64800,
+     'max_train_runtime__per_seed': 64800})
+EXPECTED['groups_s4_large'] = (
+    _groups_pairs((1,), (4, 5), ('trainer_groups_compiled',)),
+    'groupstatetracking_s4_train__1600k', 'groupstatetracking_s4_val', 13,
+    {'stopper__enabled': False, 'val_acc_giveup_threshold': 0.5, 'ci_min_n': 10, 'ci_max_n': 10,
+     'max_train_runtime': 64800, 'max_train_runtime__per_params': 64800,
+     'max_train_runtime__per_seed': 64800})
 EXPECTED['longrange_sequences_(1)'] = (
     [('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq')],
     'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)
@@ -91,6 +103,8 @@ EVALUATION_DATASET = {
     'throughput_inductionheads': 'inductionheads_evaluation_({})',
     'groups_s3': 'groupstatetracking_s3_evaluation',
     'groups_s4': 'groupstatetracking_s4_evaluation',
+    'groups_s3_large': 'groupstatetracking_s3_evaluation',
+    'groups_s4_large': 'groupstatetracking_s4_evaluation',
     'longrange_sequences': 'sequences_grad_evaluation_({})',
 }
 
@@ -115,8 +129,8 @@ def _pairs(experiment):
 class TestPaperConfigFiles:
 
     def test_families(self):
-        assert sorted(CONFIGS) == ['groups', 'longrange', 'main', 'throughput']
-        assert reproduce.families() == ['groups', 'longrange', 'main', 'throughput']
+        assert sorted(CONFIGS) == ['groups', 'groups_large', 'longrange', 'main', 'throughput']
+        assert reproduce.families() == ['groups', 'groups_large', 'longrange', 'main', 'throughput']
 
     def test_every_paper_experiment_is_listed_once(self):
         assert sorted(ALL_EXPERIMENTS) == sorted(EXPECTED)
@@ -187,6 +201,25 @@ class TestExperimentResolution:
         assert (evaluation['ci_min_n'], evaluation['ci_max_n']) == (3, 3)
         assert 'protocol' not in evaluations.get_meta('groups_s3')['args']
         assert experiments.get_protocol('groups_s3')['ci_max_n'] == 3
+
+    def test_groups_large_has_8x_the_training_sequences(self):
+        # Same length, group, validation and evaluation datasets as groups; 8x
+        # the training sequences. Word(S_4): about as many updates as groups_s4.
+        size = lambda ds: datasets.get_meta(ds)['args']['size']
+        for small, large in (('groups_s3', 'groups_s3_large'), ('groups_s4', 'groups_s4_large')):
+            a, b = experiments.get_meta(small)['args'], experiments.get_meta(large)['args']
+            assert size(b['train_dataset']) == 8 * size(a['train_dataset'])
+            for k in ('length', 'group'):
+                assert (datasets.get_meta(b['train_dataset'])['args'][k]
+                        == datasets.get_meta(a['train_dataset'])['args'][k])
+            assert b['val_dataset'] == a['val_dataset']
+            assert evaluations.get_meta(large)['args']['dataset'] == evaluations.get_meta(small)['args']['dataset']
+        a, b = experiments.get_meta('groups_s4')['args'], experiments.get_meta('groups_s4_large')['args']
+        updates = lambda e: size(e['train_dataset']) // 64 * e['epochs']
+        assert abs(updates(b) / updates(a) - 1) < 0.05
+        evaluation = experiments.get_protocol('groups_s4_large') | dict(
+            evaluations.get_meta('groups_s4_large')['args']['protocol'])
+        assert (evaluation['ci_min_n'], evaluation['ci_max_n']) == (3, 3)
 
 
 class TestModelRecipes:

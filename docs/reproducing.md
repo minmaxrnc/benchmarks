@@ -8,6 +8,7 @@ paper's appendices on the synthetic benchmarks, with the `minmaxrnc` package (`m
 | `main` | `tab:experiments-all`, `tab:experiments-latching`, `tab:experiments-sequences`, `tab:experiments-inductionheads`; row "MinMax" of `tab:experiments-throughput` | `configs/paper/main.yaml` | `main_latching_(1..8)`, `main_sequences_(1..5)`, `main_inductionheads_(0..1)` |
 | `throughput` | row "MinMax (compiled+AMP)" of `tab:experiments-throughput`, and the claim that compilation and AMP leave the accuracy unchanged | `configs/paper/throughput.yaml` | `throughput_latching_(1..8)`, `throughput_sequences_(1..5)`, `throughput_inductionheads_(0..1)` |
 | `groups` | `tab:groups_results`, `fig:groups_eval` (`tab:groups_models` for the parameter counts) | `configs/paper/groups.yaml` | `groups_s3`, `groups_s4` |
+| `groups_large` | word problems with 8× the training sequences (see below) | `configs/paper/groups_large.yaml` | `groups_s3_large`, `groups_s4_large` |
 | `longrange` | `tab:longrange_results`, `tab:longrange_stats`, the majority-class baseline, the gradient probe | `configs/paper/longrange.yaml` | `longrange_sequences_(1)` |
 
 Not part of this version:
@@ -155,6 +156,21 @@ families. Throughput depends on the GPU; the paper's numbers are from a single A
 - Labels: γ_t = γ_{t−1} ∘ σ_t = σ_1 ∘ … ∘ σ_t, with (p ∘ q)(i) = p(q(i))
   (`benchmarks/datasets/groupstatetracking.py`, tested in `tests/test_groupstatetracking.py`).
 - Evaluation on 1,000 sequences of 1,024,000 steps; every step is labelled.
+
+### Word problems with 8× the training sequences (`groups_large`)
+
+| Experiment | Models | Trainers | Data | Protocol |
+|---|---|---|---|---|
+| `groups_s3_large` | MinMax(L, d) for L ∈ {1, 2}, d ∈ {3, 4, 5} | `trainer_groups_compiled` (batch 64) | 160k sequences of length 128; validation 1k × 512 | 30 epochs, early stopping off, seeds 1–3 |
+| `groups_s4_large` | MinMax(1, d) for d ∈ {4, 5} | `trainer_groups_compiled` | 1.6M sequences of length 128; validation 1k × 512 | 13 epochs, early stopping off, seeds 1–10 (evaluation: seeds 1–3) |
+
+- With 20k training sequences, MinMax(1, 3) at batch size 64 stays near chance in every seed
+  (`groups_s3` uses batch size 8 for it); with 160k it can learn Word(S_3) within one epoch. The
+  number of distinct training sequences matters, not only the number of updates.
+- `groups_s4_large` makes about as many updates as `groups_s4` (13 epochs of 25,000 batches against
+  100 of 3,125) at the same cost: only the number of distinct training sequences changes.
+- Validation and evaluation datasets, and the evaluation protocol, are those of `groups`. The
+  recipe is that of `groups` (`trainer_groups`: Adam with weight decay 1e-4, lr 1e-3, cosine).
 
 ### Long-range Sequences (`longrange`)
 

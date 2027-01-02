@@ -617,6 +617,26 @@ groupstatetracking_s4_train__large:
       - 128
       - 128
     group: S4
+# 8x the training sequences of groupstatetracking_s3_train / _s4_train__large
+# (groups_large family): same generator, length and group.
+groupstatetracking_s3_train__160k:
+  class: GroupStateTracking
+  args:
+    kind: train
+    size: 160000
+    length:
+      - 128
+      - 128
+    group: S3
+groupstatetracking_s4_train__1600k:
+  class: GroupStateTracking
+  args:
+    kind: train
+    size: 1600000
+    length:
+      - 128
+      - 128
+    group: S4
 groupstatetracking_s4_val:
   class: GroupStateTracking
   args:
