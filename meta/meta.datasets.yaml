@@ -617,22 +617,22 @@ groupstatetracking_s4_train__large:
       - 128
       - 128
     group: S4
-# 8x the training sequences of groupstatetracking_s3_train / _s4_train__large
-# (groups_large family): same generator, length and group.
-groupstatetracking_s3_train__160k:
+# 2M training sequences, the size of the DeltaProduct paper's training sets (groups_large
+# family): same generator, length and group as groupstatetracking_s3_train / _s4_train__large.
+groupstatetracking_s3_train__2000k:
   class: GroupStateTracking
   args:
     kind: train
-    size: 160000
+    size: 2000000
     length:
       - 128
       - 128
     group: S3
-groupstatetracking_s4_train__1600k:
+groupstatetracking_s4_train__2000k:
   class: GroupStateTracking
   args:
     kind: train
-    size: 1600000
+    size: 2000000
     length:
       - 128
       - 128

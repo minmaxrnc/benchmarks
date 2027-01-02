@@ -7,8 +7,8 @@
 # the Free Software Foundation, either version 3 of the License, or
 # at your option any later version.
 
-# Word problems on permutation groups with 8x the training sequences:
-# Word(S_3) with 160k and Word(S_4) with 1.6M (groups uses 20k and 200k).
+# Word problems on permutation groups with 2M training sequences, the size of
+# the DeltaProduct paper's training sets (groups uses 20k for Word(S_3), 200k for Word(S_4)).
 # Validation and evaluation datasets are those of groups.
 
 experiments:
