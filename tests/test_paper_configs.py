@@ -80,7 +80,7 @@ EXPECTED['groups_s4'] = (
      'max_train_runtime__per_seed': 64800})
 EXPECTED['groups_s3_large'] = (
     _groups_pairs((1, 2), (3, 4, 5), ('trainer_groups_compiled',)),
-    'groupstatetracking_s3_train__2000k', 'groupstatetracking_s3_val', 3,
+    'groupstatetracking_s3_train__2000k', 'groupstatetracking_s3_val', 1,
     {'stopper__enabled': False, 'val_acc_giveup_threshold': 0.5, 'ci_min_n': 3, 'ci_max_n': 3,
      'max_train_runtime': 64800, 'max_train_runtime__per_params': 64800,
      'max_train_runtime__per_seed': 64800})

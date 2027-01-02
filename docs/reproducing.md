@@ -161,16 +161,17 @@ families. Throughput depends on the GPU; the paper's numbers are from a single A
 
 | Experiment | Models | Trainers | Data | Protocol |
 |---|---|---|---|---|
-| `groups_s3_large` | MinMax(L, d) for L ∈ {1, 2}, d ∈ {3, 4, 5} | `trainer_groups_compiled` (batch 64) | 2M sequences of length 128; validation 1k × 512 | 3 epochs, early stopping off, seeds 1–3 |
+| `groups_s3_large` | MinMax(L, d) for L ∈ {1, 2}, d ∈ {3, 4, 5} | `trainer_groups_compiled` (batch 64) | 2M sequences of length 128; validation 1k × 512 | 1 epoch, early stopping off, seeds 1–3 |
 | `groups_s4_large` | MinMax(1, d) for d ∈ {4, 5} | `trainer_groups_compiled` | 2M sequences of length 128; validation 1k × 512 | 10 epochs, early stopping off, seeds 1–10 (evaluation: seeds 1–3) |
 
 - 2M training sequences is the size of the DeltaProduct paper's training sets. With 20k, MinMax(1, 3)
   at batch size 64 stays near chance in every seed (`groups_s3` uses batch size 8 for it); with
   160k it can learn Word(S_3) within one epoch. The number of distinct training sequences matters,
   not only the number of updates.
-- Both experiments keep about the compute of `groups`: `groups_s3_large` makes about as many updates
-  as 30 epochs of 200k (3 epochs of 31,250 batches), `groups_s4_large` as many as `groups_s4`
-  (10 epochs of 31,250 batches against 100 of 3,125).
+- `groups_s4_large` makes as many updates as `groups_s4` (10 epochs of 31,250 batches against 100 of
+  3,125). `groups_s3_large` runs a single epoch (31,250 updates, against about 9,400 in `groups_s3`):
+  with 160k sequences MinMax(1, 3) learned within its first epoch (2,500 updates). With one epoch the
+  per-epoch cosine schedule keeps the learning rate at 1e-3.
 - Validation and evaluation datasets, and the evaluation protocol, are those of `groups`. The
   recipe is that of `groups` (`trainer_groups`: Adam with weight decay 1e-4, lr 1e-3, cosine).
 
