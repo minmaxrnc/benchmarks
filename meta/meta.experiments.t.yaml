@@ -305,8 +305,9 @@
     protocol:
       ci_max_n: 5
       stopper__patience: 3
-      max_train_runtime: 86400
-      max_train_runtime__per_params: 86400
+      # 36 h per pair, so that the compiled fp32 MinMax (about 5 h per seed, 30 epochs) gets all 5 seeds
+      max_train_runtime: 129600
+      max_train_runtime__per_params: 129600
       max_train_runtime__per_seed: 86400
       eval_max_batch_size: 256
     models_trainers:

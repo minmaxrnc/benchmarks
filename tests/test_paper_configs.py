@@ -85,7 +85,8 @@ EXPECTED['longrange_full_sequences_(1)'] = (
      ('minmax_s__l_(2)__amp_bf16__rec_fp32', 'trainer_minmax_longseq_deltanet_recipe'),
      ('deltanet_small__l_(2)', 'trainer_deltanet_longseq'),
      ('mamba_small__l_(2)', 'trainer_mamba_longseq')],
-    'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30, LONGRANGE_PROTOCOL)
+    'sequences_grad_train_(1)', 'sequences_grad_val_(1)', 30,
+    {**LONGRANGE_PROTOCOL, 'max_train_runtime': 129600, 'max_train_runtime__per_params': 129600})
 
 # Comparison models: their classes register only where their packages
 # (fla, mamba-ssm) import, so they are not built here.
